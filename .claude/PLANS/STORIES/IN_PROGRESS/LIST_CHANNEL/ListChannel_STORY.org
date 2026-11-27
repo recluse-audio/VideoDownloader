@@ -257,9 +257,10 @@
    - [X] create_channel_csv.py
    - [X] CMD.org
    - [X] .claude/CLAUDE.md
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "7a3bbfa"))][VIDEO_DOWNLOAD 7a3bbfa]] :: ListChannel: add create_channel_csv.py and its CMD.org block
 
-* TESTS [0/12]
-** TODO TEST_1 parse_arguments()  :: 4
+* TESTS [12/12]
+** DONE TEST_1 parse_arguments()  :: 4
    - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_channel_csv.py][VIDEO_DOWNLOAD/tests/test_create_channel_csv.py]]
 #+begin_src diff
 --- /dev/null
@@ -295,10 +296,10 @@
 +            args = create_channel_csv.parse_arguments()
 +        self.assertEqual(args.output, "OUTPUT")
 #+end_src
-   - [ ] body commented out and test shown failing
-   - [ ] body restored and test shown passing
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
 
-** TODO TEST_2 prompt_max_count()  :: 3
+** DONE TEST_2 prompt_max_count()  :: 3
    - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_channel_csv.py][VIDEO_DOWNLOAD/tests/test_create_channel_csv.py]]
 #+begin_src diff
 --- a/tests/test_create_channel_csv.py
@@ -316,10 +317,10 @@
 +            count = create_channel_csv.prompt_max_count()
 +        self.assertEqual(count, 25)
 #+end_src
-   - [ ] body commented out and test shown failing
-   - [ ] body restored and test shown passing
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
 
-** TODO TEST_3 prompt_date()  :: 3
+** DONE TEST_3 prompt_date()  :: 3
    - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_channel_csv.py][VIDEO_DOWNLOAD/tests/test_create_channel_csv.py]]
 #+begin_src diff
 --- a/tests/test_create_channel_csv.py
@@ -337,10 +338,10 @@
 +            date = create_channel_csv.prompt_date("Uploaded on or after")
 +        self.assertEqual(date, "20240101")
 #+end_src
-   - [ ] body commented out and test shown failing
-   - [ ] body restored and test shown passing
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
 
-** TODO TEST_4 prompt_channel_options()  :: 1 2 3
+** DONE TEST_4 prompt_channel_options()  :: 1 2 3
    - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_channel_csv.py][VIDEO_DOWNLOAD/tests/test_create_channel_csv.py]]
 #+begin_src diff
 --- a/tests/test_create_channel_csv.py
@@ -359,10 +360,10 @@
 +        self.assertEqual(result.after, "20240101")
 +        self.assertEqual(result.before, "20241231")
 #+end_src
-   - [ ] body commented out and test shown failing
-   - [ ] body restored and test shown passing
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
 
-** TODO TEST_5 build_tab_urls()  :: 2
+** DONE TEST_5 build_tab_urls()  :: 2
    - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_channel_csv.py][VIDEO_DOWNLOAD/tests/test_create_channel_csv.py]]
 #+begin_src diff
 --- a/tests/test_create_channel_csv.py
@@ -382,10 +383,10 @@
 +        expected = {"streams": "https://www.youtube.com/@my/streams"}
 +        self.assertEqual(tab_urls, expected)
 #+end_src
-   - [ ] body commented out and test shown failing
-   - [ ] body restored and test shown passing
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
 
-** TODO TEST_6 list_tab_entries()  :: 2 3
+** DONE TEST_6 list_tab_entries()  :: 2 3
    - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_channel_csv.py][VIDEO_DOWNLOAD/tests/test_create_channel_csv.py]]
 #+begin_src diff
 --- a/tests/test_create_channel_csv.py
@@ -411,10 +412,10 @@
 +        ydl_opts = fake_class.call_args.args[0]
 +        self.assertNotIn("playlistend", ydl_opts)
 #+end_src
-   - [ ] body commented out and test shown failing
-   - [ ] body restored and test shown passing
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
 
-** TODO TEST_7 read_upload_date()  :: 3 4
+** DONE TEST_7 read_upload_date()  :: 3 4
    - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_channel_csv.py][VIDEO_DOWNLOAD/tests/test_create_channel_csv.py]]
 #+begin_src diff
 --- a/tests/test_create_channel_csv.py
@@ -430,10 +431,10 @@
 +        upload_date = create_channel_csv.read_upload_date({})
 +        self.assertEqual(upload_date, "")
 #+end_src
-   - [ ] body commented out and test shown failing
-   - [ ] body restored and test shown passing
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
 
-** TODO TEST_8 filter_by_date()  :: 3
+** DONE TEST_8 filter_by_date()  :: 3
    - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_channel_csv.py][VIDEO_DOWNLOAD/tests/test_create_channel_csv.py]]
 #+begin_src diff
 --- a/tests/test_create_channel_csv.py
@@ -454,10 +455,10 @@
 +        kept = create_channel_csv.filter_by_date([old, new], None, None)
 +        self.assertEqual(kept, [old, new])
 #+end_src
-   - [ ] body commented out and test shown failing
-   - [ ] body restored and test shown passing
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
 
-** TODO TEST_9 build_rows()  :: 4
+** DONE TEST_9 build_rows()  :: 4
    - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_channel_csv.py][VIDEO_DOWNLOAD/tests/test_create_channel_csv.py]]
 #+begin_src diff
 --- a/tests/test_create_channel_csv.py
@@ -483,10 +484,10 @@
 +        }
 +        self.assertEqual(rows, [expected])
 #+end_src
-   - [ ] body commented out and test shown failing
-   - [ ] body restored and test shown passing
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
 
-** TODO TEST_10 write_csv()  :: 4
+** DONE TEST_10 write_csv()  :: 4
    - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_channel_csv.py][VIDEO_DOWNLOAD/tests/test_create_channel_csv.py]]
 #+begin_src diff
 --- a/tests/test_create_channel_csv.py
@@ -514,10 +515,10 @@
 +        ]
 +        self.assertEqual(lines, expected)
 #+end_src
-   - [ ] body commented out and test shown failing
-   - [ ] body restored and test shown passing
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
 
-** TODO TEST_11 main()  :: 2 4
+** DONE TEST_11 main()  :: 2 4
    - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_channel_csv.py][VIDEO_DOWNLOAD/tests/test_create_channel_csv.py]]
 #+begin_src diff
 --- a/tests/test_create_channel_csv.py
@@ -570,10 +571,10 @@
 +        fake_write_csv = self.run_main([], [])
 +        fake_write_csv.assert_not_called()
 #+end_src
-   - [ ] body commented out and test shown failing
-   - [ ] body restored and test shown passing
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
 
-** TODO TEST_12 check_cmd_org.py on CMD.org  :: 5
+** DONE TEST_12 check_cmd_org.py on CMD.org  :: 5
    - test file :: [[file:~/.claude/skills/rd_cmd/check_cmd_org.py][rd_cmd/check_cmd_org.py]]
-   - [ ] a block with =#+PLAIN:= removed and check shown failing
-   - [ ] =#+PLAIN:= restored and check shown passing
+   - [X] a block with =#+PLAIN:= removed and check shown failing
+   - [X] =#+PLAIN:= restored and check shown passing
