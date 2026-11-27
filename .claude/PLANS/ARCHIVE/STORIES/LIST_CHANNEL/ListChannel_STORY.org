@@ -5,7 +5,7 @@
 
 - [X] USER PLAN APPROVAL
 - [X] USER PROTOTYPE APPROVAL
-- [ ] USER MERGE APPROVAL
+- [X] USER MERGE APPROVAL
 
 * META
   :PROPERTIES:
@@ -14,7 +14,7 @@
   :BRANCH:        ListChannel_26-11-27
   :BASE_REV:      23b79eb
   :REPO:          ~/REPOS/PROJECTS/VIDEO_DOWNLOAD
-  :STATE:         IN_PROGRESS
+  :STATE: DONE
   :HAND_EDITS:    off
   :MODE:          full
   :EPIC:          none
@@ -260,6 +260,7 @@
    - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "7a3bbfa"))][VIDEO_DOWNLOAD 7a3bbfa]] :: ListChannel: add create_channel_csv.py and its CMD.org block
 
 * TESTS [12/12]
+  - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "55fbacb"))][VIDEO_DOWNLOAD 55fbacb]] :: ListChannel: add tests/test_create_channel_csv.py for every create_channel_csv.py function
 ** DONE TEST_1 parse_arguments()  :: 4
    - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_channel_csv.py][VIDEO_DOWNLOAD/tests/test_create_channel_csv.py]]
 #+begin_src diff

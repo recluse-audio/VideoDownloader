@@ -1,0 +1,36 @@
+#+TITLE: ListChannel Summary
+#+DATE: 26-11-27
+#+LINK: c elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "%s"))
+
+* INTENDED_RESULTS
+  1. =create_channel_csv.py= asks for the channel name and URL :: [[c:7a3bbfa]] [[c:55fbacb]]
+  2. =create_channel_csv.py= asks yes or no per tab :: [[c:7a3bbfa]] [[c:55fbacb]]
+  3. =create_channel_csv.py= asks for a max count and a date range :: [[c:7a3bbfa]] [[c:55fbacb]]
+  4. =create_channel_csv.py= writes =OUTPUT/CHANNELS/<CHANNEL_NAME>/<CHANNEL_NAME>.csv= :: [[c:7a3bbfa]] [[c:55fbacb]]
+  5. =CMD.org= block =Create channel CSV= runs =create_channel_csv.py= :: [[c:7a3bbfa]]
+
+* COMMITS
+  | commit        | what                                                                  |
+  |---------------+-----------------------------------------------------------------------|
+  | [[c:fe32000]] | add ListChannel_STORY.org plan                                        |
+  | [[c:7a3bbfa]] | add create_channel_csv.py and its CMD.org block                       |
+  | [[c:55fbacb]] | add tests/test_create_channel_csv.py for every create_channel_csv.py function |
+  | [[c:5741c05]] | merge ListChannel_26-11-27 into main                                  |
+
+* USER_TESTS [0/2]
+  #+begin_src sh :results output
+    cd ~/REPOS/PROJECTS/VIDEO_DOWNLOAD
+    python3 -m unittest -q tests.test_create_channel_csv tests.test_download
+  #+end_src
+
+  #+RESULTS:
+
+  #+begin_src sh :results output
+    cd ~/REPOS/PROJECTS/VIDEO_DOWNLOAD
+    python3 create_channel_csv.py -o OUTPUT
+  #+end_src
+
+  #+RESULTS:
+
+  - [ ] both test modules report OK for 37 tests
+  - [ ] =create_channel_csv.py= asks each option and writes =OUTPUT/CHANNELS/<CHANNEL_NAME>/<CHANNEL_NAME>.csv=

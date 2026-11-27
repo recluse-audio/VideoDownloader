@@ -22,5 +22,5 @@
 
 * ARCHIVE
   - index   :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/ARCHIVE_INDEX.org][ARCHIVE_INDEX.org]]
-  - stories :: 2 DONE
+  - stories :: 3 DONE
   - epics   :: 0 CLOSED

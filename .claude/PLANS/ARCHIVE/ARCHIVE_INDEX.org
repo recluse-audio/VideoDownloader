@@ -8,6 +8,7 @@
 | story                                                                                                                               | epic | summary                                                                                                          |
 |-------------------------------------------------------------------------------------------------------------------------------------+------+------------------------------------------------------------------------------------------------------------------|
 | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/DOWNLOAD_OPTIONS/DownloadOptions_STORY.org][DOWNLOAD_OPTIONS]] | none | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/DOWNLOAD_OPTIONS/SUMMARY.org][SUMMARY.org]] |
+| [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/LIST_CHANNEL/ListChannel_STORY.org][LIST_CHANNEL]]             | none | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/LIST_CHANNEL/SUMMARY.org][SUMMARY.org]]     |
 | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/REPO_SETUP/RepoSetup_STORY.org][REPO_SETUP]]                   | none | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/REPO_SETUP/SUMMARY.org][SUMMARY.org]]       |
 
 * EPICS
