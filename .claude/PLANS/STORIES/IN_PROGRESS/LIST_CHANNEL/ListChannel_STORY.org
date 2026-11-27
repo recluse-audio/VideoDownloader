@@ -1,0 +1,563 @@
+#+TITLE: ListChannel
+#+DATE: 26-11-27
+#+STARTUP: overview logdone
+#+TODO: TODO(t) ACTIVE(a) REVIEW(r) | DONE(d) DROPPED(x)
+
+- [ ] USER PLAN APPROVAL
+- [ ] USER PROTOTYPE APPROVAL
+- [ ] USER MERGE APPROVAL
+
+* META
+  :PROPERTIES:
+  :STORY_NAME:    ListChannel
+  :STORY_DIR:     LIST_CHANNEL
+  :BRANCH:        ListChannel_26-11-27
+  :BASE_REV:      23b79eb
+  :REPO:          ~/REPOS/PROJECTS/VIDEO_DOWNLOAD
+  :STATE:         IN_PROGRESS
+  :HAND_EDITS:    off
+  :MODE:          full
+  :EPIC:          none
+  :EPIC_RESULTS:
+  :END:
+
+* INTENDED_RESULTS
+  1. =list_channel.py= asks for the channel name and the channel URL
+  2. =list_channel.py= asks yes or no for the videos and shorts and streams tabs
+  3. =list_channel.py= asks for a max video count and an upload date range
+  4. =list_channel.py= writes =OUTPUT/CHANNELS/<CHANNEL_NAME>/<CHANNEL_NAME>.csv=
+  5. =CMD.org= block =List channel to CSV= runs =list_channel.py=
+
+* DESIGN
+
+* CHANGES
+** list_channel.py  [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/list_channel.py][VIDEO_DOWNLOAD/list_channel.py]]  :: 1 2 3 4
+#+begin_src diff
+--- /dev/null
++++ b/list_channel.py
+@@ imports @@
++#!/usr/bin/env python3
++import argparse
++import csv
++import datetime
++import os
++import sys
++import yt_dlp
++
++from download import prompt_yes_no
++
++TABS = ["videos", "shorts", "streams"]
++CSV_COLUMNS = ["tab", "title", "url", "duration", "upload_date", "availability"]
+@@ parse_arguments @@
++def parse_arguments() -> argparse.Namespace:
++    parser = argparse.ArgumentParser(description="List a YouTube channel into a CSV spreadsheet.")
++    parser.add_argument(
++        "-o", "--output", default=".", metavar="DIR", help="Output directory (default: current directory)"
++    )
++    return parser.parse_args()
+@@ prompt_max_count @@
++def prompt_max_count() -> int | None:
++    while True:
++        answer = input("Max videos per tab (empty for all): ")
++        answer = answer.strip()
++        if answer == "":
++            return None
++        if answer.isdigit() and int(answer) > 0:
++            return int(answer)
++        print("Enter a whole number above 0")
+@@ prompt_date @@
++def prompt_date(label: str) -> str | None:
++    while True:
++        answer = input(f"{label} YYYYMMDD (empty for no limit): ")
++        answer = answer.strip()
++        if answer == "":
++            return None
++        if len(answer) == 8 and answer.isdigit():
++            return answer
++        print("Enter a date as YYYYMMDD")
+@@ prompt_channel_options @@
++def prompt_channel_options(args: argparse.Namespace) -> argparse.Namespace:
++    name = ""
++    while name == "":
++        name = input("Channel name: ")
++        name = name.strip()
++    args.name = name
++
++    url = ""
++    while url == "":
++        url = input("Channel URL: ")
++        url = url.strip()
++    args.url = url
++
++    tabs = []
++    for tab in TABS:
++        question = f"List {tab} tab?"
++        if prompt_yes_no(question, True):
++            tabs.append(tab)
++    args.tabs = tabs
++
++    args.max_count = prompt_max_count()
++    args.after = prompt_date("Uploaded on or after")
++    args.before = prompt_date("Uploaded on or before")
++    return args
+@@ build_tab_urls @@
++def build_tab_urls(channel_url: str, tabs: list[str]) -> dict[str, str]:
++    base_url = channel_url.rstrip("/")
++    for tab in TABS:
++        tab_suffix = "/" + tab
++        if base_url.endswith(tab_suffix):
++            base_url = base_url[:-len(tab_suffix)]
++    tab_urls = {}
++    for tab in tabs:
++        tab_urls[tab] = f"{base_url}/{tab}"
++    return tab_urls
+@@ list_tab_entries @@
++def list_tab_entries(tab_url: str, max_count: int | None) -> list[dict]:
++    ydl_opts = {
++        "extract_flat": "in_playlist",
++        "quiet": True,
++        "extractor_args": {"youtubetab": {"approximate_date": ["true"]}},
++    }
++    if max_count is not None:
++        ydl_opts["playlistend"] = max_count
++
++    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
++        info = ydl.extract_info(tab_url, download=False)
++
++    entries = info.get("entries", [])
++    return list(entries)
+@@ read_upload_date @@
++def read_upload_date(entry: dict) -> str:
++    timestamp = entry.get("timestamp")
++    if timestamp is None:
++        return ""
++    moment = datetime.datetime.fromtimestamp(timestamp, datetime.timezone.utc)
++    return moment.strftime("%Y%m%d")
+@@ filter_by_date @@
++def filter_by_date(entries: list[dict], after: str | None, before: str | None) -> list[dict]:
++    kept = []
++    for entry in entries:
++        upload_date = read_upload_date(entry)
++        if upload_date == "":
++            kept.append(entry)
++            continue
++        if after is not None and upload_date < after:
++            continue
++        if before is not None and upload_date > before:
++            continue
++        kept.append(entry)
++    return kept
+@@ build_rows @@
++def build_rows(tab: str, entries: list[dict]) -> list[dict]:
++    rows = []
++    for entry in entries:
++        row = {
++            "tab": tab,
++            "title": entry.get("title"),
++            "url": entry.get("url"),
++            "duration": entry.get("duration"),
++            "upload_date": read_upload_date(entry),
++            "availability": entry.get("availability"),
++        }
++        rows.append(row)
++    return rows
+@@ write_csv @@
++def write_csv(rows: list[dict], csv_path: str) -> None:
++    csv_dir = os.path.dirname(csv_path)
++    os.makedirs(csv_dir, exist_ok=True)
++    with open(csv_path, "w", newline="", encoding="utf-8") as csv_file:
++        writer = csv.DictWriter(csv_file, fieldnames=CSV_COLUMNS)
++        writer.writeheader()
++        writer.writerows(rows)
+@@ main @@
++def main() -> None:
++    args = parse_arguments()
++    args = prompt_channel_options(args)
++
++    if len(args.tabs) == 0:
++        print("No tab chosen to list.")
++        return
++
++    tab_urls = build_tab_urls(args.url, args.tabs)
++    rows = []
++    for tab in args.tabs:
++        tab_url = tab_urls[tab]
++        try:
++            entries = list_tab_entries(tab_url, args.max_count)
++        except yt_dlp.utils.DownloadError as e:
++            print(f"Skipping {tab}: {e}", file=sys.stderr)
++            continue
++        kept = filter_by_date(entries, args.after, args.before)
++        tab_rows = build_rows(tab, kept)
++        rows.extend(tab_rows)
++
++    csv_name = args.name + ".csv"
++    csv_path = os.path.join(args.output, "CHANNELS", args.name, csv_name)
++    write_csv(rows, csv_path)
++    print(f"Wrote {len(rows)} rows to {csv_path}")
++
++
++if __name__ == "__main__":
++    main()
+#+end_src
+
+** CMD.org  [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/CMD.org][VIDEO_DOWNLOAD/CMD.org]]  :: 5
+#+begin_src diff
+--- a/CMD.org
++++ b/CMD.org
+@@ Running Codeblocks with =C c C c= @@
+ - Files land in OUTPUT/VIDEO/ and OUTPUT/AUDIO/ and OUTPUT/SUBTITLE/
++- Channel spreadsheets land in OUTPUT/CHANNELS/<CHANNEL_NAME>/
+@@ List channel to CSV @@
++* List channel to CSV
++#+DESC: list_channel.py with -o OUTPUT and yt_dlp extract_flat per channel tab
++#+PLAIN: Asks for a channel and its options then saves a spreadsheet of its videos.
++#+OUTPUT: OUTPUT/CHANNELS/<CHANNEL_NAME>/<CHANNEL_NAME>.csv
++#+NEXT: open the CSV in a spreadsheet program
++#+NAME: list_channel_to_csv
++#+KIND: manual
++#+BEGIN_SRC sh :session cmd :results silent
++python3 list_channel.py -o OUTPUT
++#+END_SRC
+#+end_src
+
+** .claude/CLAUDE.md  [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/CLAUDE.md][VIDEO_DOWNLOAD/.claude/CLAUDE.md]]  :: 1
+#+begin_src diff
+--- a/.claude/CLAUDE.md
++++ b/.claude/CLAUDE.md
+@@ VIDEO_DOWNLOAD project rules @@
+-- `download.py` is the one script in this repo
+-- `download.py` calls the `yt_dlp` Python library
++- `download.py` and `list_channel.py` are the scripts in this repo
++- `download.py` and `list_channel.py` call the `yt_dlp` Python library
++- `list_channel.py` imports `prompt_yes_no()` from `download.py`
+#+end_src
+
+* SCOPE
+  - read :: =VIDEO_DOWNLOAD/=
+  - write :: =list_channel.py= =CMD.org= =tests/= =.claude/CLAUDE.md= =.claude/PLANS/=
+  - forbidden :: =.theme/= =OUTPUT/= =.gitignore= =download.py=
+
+* PROTOTYPE
+** TODO PROTO_1 end to end [0/3]
+   - [ ] list_channel.py
+   - [ ] CMD.org
+   - [ ] .claude/CLAUDE.md
+
+* TESTS [0/12]
+** TODO TEST_1 parse_arguments()  :: 4
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_list_channel.py][VIDEO_DOWNLOAD/tests/test_list_channel.py]]
+#+begin_src diff
+--- /dev/null
++++ b/tests/test_list_channel.py
+@@ imports @@
++import argparse
++import datetime
++import os
++import sys
++import tempfile
++import unittest
++from unittest import mock
++
++import list_channel
++
++
++def make_fake_youtube_dl(info: dict) -> mock.MagicMock:
++    fake_ydl = mock.MagicMock()
++    fake_ydl.extract_info.return_value = info
++    fake_class = mock.MagicMock()
++    fake_class.return_value.__enter__.return_value = fake_ydl
++    return fake_class
++
++
++def make_timestamp(year: int, month: int, day: int) -> float:
++    moment = datetime.datetime(year, month, day, tzinfo=datetime.timezone.utc)
++    return moment.timestamp()
+@@ TestParseArguments @@
++class TestParseArguments(unittest.TestCase):
++    def test_output_flag_sets_output(self) -> None:
++        argv = ["list_channel.py", "-o", "OUTPUT"]
++        with mock.patch.object(sys, "argv", argv):
++            args = list_channel.parse_arguments()
++        self.assertEqual(args.output, "OUTPUT")
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_2 prompt_max_count()  :: 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_list_channel.py][VIDEO_DOWNLOAD/tests/test_list_channel.py]]
+#+begin_src diff
+--- a/tests/test_list_channel.py
++++ b/tests/test_list_channel.py
+@@ TestPromptMaxCount @@
++class TestPromptMaxCount(unittest.TestCase):
++    def test_empty_answer_returns_none(self) -> None:
++        with mock.patch("builtins.input", return_value=""):
++            count = list_channel.prompt_max_count()
++        self.assertIsNone(count)
++
++    def test_invalid_answer_asks_again(self) -> None:
++        answers = ["abc", "0", "25"]
++        with mock.patch("builtins.input", side_effect=answers), mock.patch("builtins.print"):
++            count = list_channel.prompt_max_count()
++        self.assertEqual(count, 25)
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_3 prompt_date()  :: 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_list_channel.py][VIDEO_DOWNLOAD/tests/test_list_channel.py]]
+#+begin_src diff
+--- a/tests/test_list_channel.py
++++ b/tests/test_list_channel.py
+@@ TestPromptDate @@
++class TestPromptDate(unittest.TestCase):
++    def test_empty_answer_returns_none(self) -> None:
++        with mock.patch("builtins.input", return_value=""):
++            date = list_channel.prompt_date("Uploaded on or after")
++        self.assertIsNone(date)
++
++    def test_invalid_answer_asks_again(self) -> None:
++        answers = ["2024-01-01", "20240101"]
++        with mock.patch("builtins.input", side_effect=answers), mock.patch("builtins.print"):
++            date = list_channel.prompt_date("Uploaded on or after")
++        self.assertEqual(date, "20240101")
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_4 prompt_channel_options()  :: 1 2 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_list_channel.py][VIDEO_DOWNLOAD/tests/test_list_channel.py]]
+#+begin_src diff
+--- a/tests/test_list_channel.py
++++ b/tests/test_list_channel.py
+@@ TestPromptChannelOptions @@
++class TestPromptChannelOptions(unittest.TestCase):
++    def test_answers_fill_every_option(self) -> None:
++        answers = ["MyChannel", "https://www.youtube.com/@my", "y", "n", "y", "10", "20240101", "20241231"]
++        args = argparse.Namespace(output="OUTPUT")
++        with mock.patch("builtins.input", side_effect=answers):
++            result = list_channel.prompt_channel_options(args)
++        self.assertEqual(result.name, "MyChannel")
++        self.assertEqual(result.url, "https://www.youtube.com/@my")
++        self.assertEqual(result.tabs, ["videos", "streams"])
++        self.assertEqual(result.max_count, 10)
++        self.assertEqual(result.after, "20240101")
++        self.assertEqual(result.before, "20241231")
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_5 build_tab_urls()  :: 2
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_list_channel.py][VIDEO_DOWNLOAD/tests/test_list_channel.py]]
+#+begin_src diff
+--- a/tests/test_list_channel.py
++++ b/tests/test_list_channel.py
+@@ TestBuildTabUrls @@
++class TestBuildTabUrls(unittest.TestCase):
++    def test_appends_each_tab(self) -> None:
++        tab_urls = list_channel.build_tab_urls("https://www.youtube.com/@my/", ["videos", "shorts"])
++        expected = {
++            "videos": "https://www.youtube.com/@my/videos",
++            "shorts": "https://www.youtube.com/@my/shorts",
++        }
++        self.assertEqual(tab_urls, expected)
++
++    def test_replaces_existing_tab(self) -> None:
++        tab_urls = list_channel.build_tab_urls("https://www.youtube.com/@my/videos", ["streams"])
++        expected = {"streams": "https://www.youtube.com/@my/streams"}
++        self.assertEqual(tab_urls, expected)
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_6 list_tab_entries()  :: 2 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_list_channel.py][VIDEO_DOWNLOAD/tests/test_list_channel.py]]
+#+begin_src diff
+--- a/tests/test_list_channel.py
++++ b/tests/test_list_channel.py
+@@ TestListTabEntries @@
++class TestListTabEntries(unittest.TestCase):
++    def test_sets_flat_and_playlistend_and_approximate_date(self) -> None:
++        info = {"entries": [{"id": "a"}]}
++        fake_class = make_fake_youtube_dl(info)
++        with mock.patch.object(list_channel.yt_dlp, "YoutubeDL", fake_class):
++            entries = list_channel.list_tab_entries("https://www.youtube.com/@my/videos", 5)
++        ydl_opts = fake_class.call_args.args[0]
++        self.assertEqual(ydl_opts["extract_flat"], "in_playlist")
++        self.assertEqual(ydl_opts["playlistend"], 5)
++        self.assertEqual(ydl_opts["extractor_args"]["youtubetab"]["approximate_date"], ["true"])
++        self.assertEqual(entries, [{"id": "a"}])
++
++    def test_no_max_count_omits_playlistend(self) -> None:
++        info = {"entries": []}
++        fake_class = make_fake_youtube_dl(info)
++        with mock.patch.object(list_channel.yt_dlp, "YoutubeDL", fake_class):
++            list_channel.list_tab_entries("https://www.youtube.com/@my/videos", None)
++        ydl_opts = fake_class.call_args.args[0]
++        self.assertNotIn("playlistend", ydl_opts)
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_7 read_upload_date()  :: 3 4
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_list_channel.py][VIDEO_DOWNLOAD/tests/test_list_channel.py]]
+#+begin_src diff
+--- a/tests/test_list_channel.py
++++ b/tests/test_list_channel.py
+@@ TestReadUploadDate @@
++class TestReadUploadDate(unittest.TestCase):
++    def test_timestamp_becomes_yyyymmdd(self) -> None:
++        entry = {"timestamp": make_timestamp(2024, 3, 5)}
++        upload_date = list_channel.read_upload_date(entry)
++        self.assertEqual(upload_date, "20240305")
++
++    def test_missing_timestamp_is_empty(self) -> None:
++        upload_date = list_channel.read_upload_date({})
++        self.assertEqual(upload_date, "")
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_8 filter_by_date()  :: 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_list_channel.py][VIDEO_DOWNLOAD/tests/test_list_channel.py]]
+#+begin_src diff
+--- a/tests/test_list_channel.py
++++ b/tests/test_list_channel.py
+@@ TestFilterByDate @@
++class TestFilterByDate(unittest.TestCase):
++    def test_keeps_inside_range_and_undated(self) -> None:
++        old = {"timestamp": make_timestamp(2023, 1, 1)}
++        inside = {"timestamp": make_timestamp(2024, 6, 1)}
++        new = {"timestamp": make_timestamp(2025, 1, 1)}
++        undated = {"title": "undated"}
++        kept = list_channel.filter_by_date([old, inside, new, undated], "20240101", "20241231")
++        self.assertEqual(kept, [inside, undated])
++
++    def test_no_limits_keeps_all(self) -> None:
++        old = {"timestamp": make_timestamp(2023, 1, 1)}
++        new = {"timestamp": make_timestamp(2025, 1, 1)}
++        kept = list_channel.filter_by_date([old, new], None, None)
++        self.assertEqual(kept, [old, new])
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_9 build_rows()  :: 4
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_list_channel.py][VIDEO_DOWNLOAD/tests/test_list_channel.py]]
+#+begin_src diff
+--- a/tests/test_list_channel.py
++++ b/tests/test_list_channel.py
+@@ TestBuildRows @@
++class TestBuildRows(unittest.TestCase):
++    def test_row_has_every_column(self) -> None:
++        entry = {
++            "title": "Title",
++            "url": "https://www.youtube.com/watch?v=a",
++            "duration": 61,
++            "availability": "public",
++            "timestamp": make_timestamp(2024, 3, 5),
++        }
++        rows = list_channel.build_rows("shorts", [entry])
++        expected = {
++            "tab": "shorts",
++            "title": "Title",
++            "url": "https://www.youtube.com/watch?v=a",
++            "duration": 61,
++            "upload_date": "20240305",
++            "availability": "public",
++        }
++        self.assertEqual(rows, [expected])
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_10 write_csv()  :: 4
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_list_channel.py][VIDEO_DOWNLOAD/tests/test_list_channel.py]]
+#+begin_src diff
+--- a/tests/test_list_channel.py
++++ b/tests/test_list_channel.py
+@@ TestWriteCsv @@
++class TestWriteCsv(unittest.TestCase):
++    def test_writes_header_and_rows(self) -> None:
++        row = {
++            "tab": "videos",
++            "title": "Title",
++            "url": "https://www.youtube.com/watch?v=a",
++            "duration": 61,
++            "upload_date": "20240305",
++            "availability": "public",
++        }
++        with tempfile.TemporaryDirectory() as temp_dir:
++            csv_path = os.path.join(temp_dir, "CHANNELS", "My", "My.csv")
++            list_channel.write_csv([row], csv_path)
++            with open(csv_path, newline="", encoding="utf-8") as csv_file:
++                text = csv_file.read()
++        lines = text.splitlines()
++        expected = [
++            "tab,title,url,duration,upload_date,availability",
++            "videos,Title,https://www.youtube.com/watch?v=a,61,20240305,public",
++        ]
++        self.assertEqual(lines, expected)
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_11 main()  :: 2 4
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_list_channel.py][VIDEO_DOWNLOAD/tests/test_list_channel.py]]
+#+begin_src diff
+--- a/tests/test_list_channel.py
++++ b/tests/test_list_channel.py
+@@ TestMain @@
++def make_main_args(tabs: list[str]) -> argparse.Namespace:
++    return argparse.Namespace(
++        output="OUT",
++        name="My",
++        url="https://www.youtube.com/@my",
++        tabs=tabs,
++        max_count=None,
++        after=None,
++        before=None,
++    )
++
++
++class TestMain(unittest.TestCase):
++    def run_main(self, tabs: list[str], entries_per_tab: list) -> mock.MagicMock:
++        args = make_main_args(tabs)
++        with mock.patch.object(list_channel, "parse_arguments", return_value=argparse.Namespace(output="OUT")), \
++                mock.patch.object(list_channel, "prompt_channel_options", return_value=args), \
++                mock.patch.object(list_channel, "list_tab_entries", side_effect=entries_per_tab), \
++                mock.patch.object(list_channel, "write_csv") as fake_write_csv, \
++                mock.patch("builtins.print"):
++            list_channel.main()
++        return fake_write_csv
++
++    def test_writes_csv_under_channels_name(self) -> None:
++        entry = {"title": "Title", "url": "https://www.youtube.com/watch?v=a"}
++        fake_write_csv = self.run_main(["videos", "shorts"], [[entry], [entry]])
++        rows = fake_write_csv.call_args.args[0]
++        csv_path = fake_write_csv.call_args.args[1]
++        self.assertEqual(len(rows), 2)
++        self.assertEqual(rows[0]["tab"], "videos")
++        self.assertEqual(rows[1]["tab"], "shorts")
++        self.assertEqual(csv_path, os.path.join("OUT", "CHANNELS", "My", "My.csv"))
++
++    def test_failed_tab_is_skipped(self) -> None:
++        entry = {"title": "Title", "url": "https://www.youtube.com/watch?v=a"}
++        error = list_channel.yt_dlp.utils.DownloadError("no videos tab")
++        fake_write_csv = self.run_main(["videos", "shorts"], [error, [entry]])
++        rows = fake_write_csv.call_args.args[0]
++        self.assertEqual(len(rows), 1)
++        self.assertEqual(rows[0]["tab"], "shorts")
++
++    def test_no_tabs_skips_write(self) -> None:
++        fake_write_csv = self.run_main([], [])
++        fake_write_csv.assert_not_called()
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_12 check_cmd_org.py on CMD.org  :: 5
+   - test file :: [[file:~/.claude/skills/rd_cmd/check_cmd_org.py][rd_cmd/check_cmd_org.py]]
+   - [ ] a block with =#+PLAIN:= removed and check shown failing
+   - [ ] =#+PLAIN:= restored and check shown passing
