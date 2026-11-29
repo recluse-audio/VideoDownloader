@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-import create_channel_csv
+import extract_channel_data
 
 
 def make_fake_youtube_dl(info: dict) -> mock.MagicMock:
@@ -24,35 +24,35 @@ def make_timestamp(year: int, month: int, day: int) -> float:
 
 class TestParseArguments(unittest.TestCase):
     def test_output_flag_sets_output(self) -> None:
-        argv = ["create_channel_csv.py", "-o", "OUTPUT"]
+        argv = ["extract_channel_data.py", "-o", "OUTPUT"]
         with mock.patch.object(sys, "argv", argv):
-            args = create_channel_csv.parse_arguments()
+            args = extract_channel_data.parse_arguments()
         self.assertEqual(args.output, "OUTPUT")
 
 
 class TestPromptMaxCount(unittest.TestCase):
     def test_empty_answer_returns_none(self) -> None:
         with mock.patch("builtins.input", return_value=""):
-            count = create_channel_csv.prompt_max_count()
+            count = extract_channel_data.prompt_max_count()
         self.assertIsNone(count)
 
     def test_invalid_answer_asks_again(self) -> None:
         answers = ["abc", "0", "25"]
         with mock.patch("builtins.input", side_effect=answers), mock.patch("builtins.print"):
-            count = create_channel_csv.prompt_max_count()
+            count = extract_channel_data.prompt_max_count()
         self.assertEqual(count, 25)
 
 
 class TestPromptDate(unittest.TestCase):
     def test_empty_answer_returns_none(self) -> None:
         with mock.patch("builtins.input", return_value=""):
-            date = create_channel_csv.prompt_date("Uploaded on or after")
+            date = extract_channel_data.prompt_date("Uploaded on or after")
         self.assertIsNone(date)
 
     def test_invalid_answer_asks_again(self) -> None:
         answers = ["2024-01-01", "20240101"]
         with mock.patch("builtins.input", side_effect=answers), mock.patch("builtins.print"):
-            date = create_channel_csv.prompt_date("Uploaded on or after")
+            date = extract_channel_data.prompt_date("Uploaded on or after")
         self.assertEqual(date, "20240101")
 
 
@@ -61,7 +61,7 @@ class TestPromptChannelOptions(unittest.TestCase):
         answers = ["MyChannel", "https://www.youtube.com/@my", "y", "n", "y", "10", "20240101", "20241231"]
         args = argparse.Namespace(output="OUTPUT")
         with mock.patch("builtins.input", side_effect=answers):
-            result = create_channel_csv.prompt_channel_options(args)
+            result = extract_channel_data.prompt_channel_options(args)
         self.assertEqual(result.name, "MyChannel")
         self.assertEqual(result.url, "https://www.youtube.com/@my")
         self.assertEqual(result.tabs, ["videos", "streams"])
@@ -72,7 +72,7 @@ class TestPromptChannelOptions(unittest.TestCase):
 
 class TestBuildTabUrls(unittest.TestCase):
     def test_appends_each_tab(self) -> None:
-        tab_urls = create_channel_csv.build_tab_urls("https://www.youtube.com/@my/", ["videos", "shorts"])
+        tab_urls = extract_channel_data.build_tab_urls("https://www.youtube.com/@my/", ["videos", "shorts"])
         expected = {
             "videos": "https://www.youtube.com/@my/videos",
             "shorts": "https://www.youtube.com/@my/shorts",
@@ -80,7 +80,7 @@ class TestBuildTabUrls(unittest.TestCase):
         self.assertEqual(tab_urls, expected)
 
     def test_replaces_existing_tab(self) -> None:
-        tab_urls = create_channel_csv.build_tab_urls("https://www.youtube.com/@my/videos", ["streams"])
+        tab_urls = extract_channel_data.build_tab_urls("https://www.youtube.com/@my/videos", ["streams"])
         expected = {"streams": "https://www.youtube.com/@my/streams"}
         self.assertEqual(tab_urls, expected)
 
@@ -89,8 +89,8 @@ class TestListTabEntries(unittest.TestCase):
     def test_sets_flat_and_playlistend_and_approximate_date(self) -> None:
         info = {"entries": [{"id": "a"}]}
         fake_class = make_fake_youtube_dl(info)
-        with mock.patch.object(create_channel_csv.yt_dlp, "YoutubeDL", fake_class):
-            entries = create_channel_csv.list_tab_entries("https://www.youtube.com/@my/videos", 5)
+        with mock.patch.object(extract_channel_data.yt_dlp, "YoutubeDL", fake_class):
+            entries = extract_channel_data.list_tab_entries("https://www.youtube.com/@my/videos", 5)
         ydl_opts = fake_class.call_args.args[0]
         self.assertEqual(ydl_opts["extract_flat"], "in_playlist")
         self.assertEqual(ydl_opts["playlistend"], 5)
@@ -100,8 +100,8 @@ class TestListTabEntries(unittest.TestCase):
     def test_no_max_count_omits_playlistend(self) -> None:
         info = {"entries": []}
         fake_class = make_fake_youtube_dl(info)
-        with mock.patch.object(create_channel_csv.yt_dlp, "YoutubeDL", fake_class):
-            create_channel_csv.list_tab_entries("https://www.youtube.com/@my/videos", None)
+        with mock.patch.object(extract_channel_data.yt_dlp, "YoutubeDL", fake_class):
+            extract_channel_data.list_tab_entries("https://www.youtube.com/@my/videos", None)
         ydl_opts = fake_class.call_args.args[0]
         self.assertNotIn("playlistend", ydl_opts)
 
@@ -109,11 +109,11 @@ class TestListTabEntries(unittest.TestCase):
 class TestReadUploadDate(unittest.TestCase):
     def test_timestamp_becomes_yyyymmdd(self) -> None:
         entry = {"timestamp": make_timestamp(2024, 3, 5)}
-        upload_date = create_channel_csv.read_upload_date(entry)
+        upload_date = extract_channel_data.read_upload_date(entry)
         self.assertEqual(upload_date, "20240305")
 
     def test_missing_timestamp_is_empty(self) -> None:
-        upload_date = create_channel_csv.read_upload_date({})
+        upload_date = extract_channel_data.read_upload_date({})
         self.assertEqual(upload_date, "")
 
 
@@ -123,13 +123,13 @@ class TestFilterByDate(unittest.TestCase):
         inside = {"timestamp": make_timestamp(2024, 6, 1)}
         new = {"timestamp": make_timestamp(2025, 1, 1)}
         undated = {"title": "undated"}
-        kept = create_channel_csv.filter_by_date([old, inside, new, undated], "20240101", "20241231")
+        kept = extract_channel_data.filter_by_date([old, inside, new, undated], "20240101", "20241231")
         self.assertEqual(kept, [inside, undated])
 
     def test_no_limits_keeps_all(self) -> None:
         old = {"timestamp": make_timestamp(2023, 1, 1)}
         new = {"timestamp": make_timestamp(2025, 1, 1)}
-        kept = create_channel_csv.filter_by_date([old, new], None, None)
+        kept = extract_channel_data.filter_by_date([old, new], None, None)
         self.assertEqual(kept, [old, new])
 
 
@@ -142,7 +142,7 @@ class TestBuildRows(unittest.TestCase):
             "availability": "public",
             "timestamp": make_timestamp(2024, 3, 5),
         }
-        rows = create_channel_csv.build_rows("shorts", [entry])
+        rows = extract_channel_data.build_rows("shorts", [entry])
         expected = {
             "tab": "shorts",
             "title": "Title",
@@ -166,7 +166,7 @@ class TestWriteCsv(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as temp_dir:
             csv_path = os.path.join(temp_dir, "CHANNELS", "My", "My.csv")
-            create_channel_csv.write_csv([row], csv_path)
+            extract_channel_data.write_csv([row], csv_path)
             with open(csv_path, newline="", encoding="utf-8") as csv_file:
                 text = csv_file.read()
         lines = text.splitlines()
@@ -193,12 +193,12 @@ class TestMain(unittest.TestCase):
     def run_main(self, tabs: list[str], entries_per_tab: list) -> mock.MagicMock:
         parsed = argparse.Namespace(output="OUT")
         args = make_main_args(tabs)
-        with mock.patch.object(create_channel_csv, "parse_arguments", return_value=parsed), \
-                mock.patch.object(create_channel_csv, "prompt_channel_options", return_value=args), \
-                mock.patch.object(create_channel_csv, "list_tab_entries", side_effect=entries_per_tab), \
-                mock.patch.object(create_channel_csv, "write_csv") as fake_write_csv, \
+        with mock.patch.object(extract_channel_data, "parse_arguments", return_value=parsed), \
+                mock.patch.object(extract_channel_data, "prompt_channel_options", return_value=args), \
+                mock.patch.object(extract_channel_data, "list_tab_entries", side_effect=entries_per_tab), \
+                mock.patch.object(extract_channel_data, "write_csv") as fake_write_csv, \
                 mock.patch("builtins.print"):
-            create_channel_csv.main()
+            extract_channel_data.main()
         return fake_write_csv
 
     def test_writes_csv_under_channels_name(self) -> None:
@@ -214,7 +214,7 @@ class TestMain(unittest.TestCase):
 
     def test_failed_tab_is_skipped(self) -> None:
         entry = {"title": "Title", "url": "https://www.youtube.com/watch?v=a"}
-        error = create_channel_csv.yt_dlp.utils.DownloadError("no videos tab")
+        error = extract_channel_data.yt_dlp.utils.DownloadError("no videos tab")
         fake_write_csv = self.run_main(["videos", "shorts"], [error, [entry]])
         rows = fake_write_csv.call_args.args[0]
         self.assertEqual(len(rows), 1)

@@ -21,14 +21,14 @@ python3 download.py -o OUTPUT
 #+END_SRC
 
 * Create channel CSV
-#+DESC: create_channel_csv.py with -o OUTPUT and yt_dlp extract_flat per channel tab
+#+DESC: extract_channel_data.py with -o OUTPUT and yt_dlp extract_flat per channel tab
 #+PLAIN: Asks for a channel and its options then saves a spreadsheet of its videos.
 #+OUTPUT: OUTPUT/CHANNELS/<CHANNEL_NAME>/<CHANNEL_NAME>.csv
 #+NEXT: open the CSV in a spreadsheet program
-#+NAME: create_channel_csv
+#+NAME: extract_channel_data
 #+KIND: manual
 #+BEGIN_SRC sh :session cmd :results silent
-python3 create_channel_csv.py -o OUTPUT
+python3 extract_channel_data.py -o OUTPUT
 #+END_SRC
 
 * Update yt_dlp library
