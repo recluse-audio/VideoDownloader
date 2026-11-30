@@ -1,0 +1,43 @@
+#+TITLE: Youtube_Channel_Library_Scanner
+#+AUTHOR: Ryan Devens
+#+DATE: 2026-11-28 20:56
+#+OPTIONS: toc:nil num:nil
+#+SUMMARY: Youtube Channel Library Analyzer
+
+I watch a lot of youtube.
+Some of my favorite creators have annoying vocal ticks.
+I want to punish this behavior in a non-toxic way by compiling clips
+of the offensive and repetitive action.
+The hope is that hyper exposure to their infractions will cleanse their neurons of this pathway.
+
+This project intends to allow me to compile clips of:
+- ~The Rest is History~ saying "kind of" and "sort of"
+- ~Burt Bronx~ coughing annoyingly
+
+* Design
+- ~ChannelDataExtractor~
+  - input: Output name, youtube channel url, options, ranges
+  - output: =Channel_URL_CSV= CSV of video urls (default is OUTPUT of VIDEO_DOWNLOAD)
+- ~EventDataExtractor~
+  - input: url / url csv , options, ranges
+  - output: ~Event_URL_CSV~ CSV of event urls for videos given
+  - currently only analyzes Captions
+- ~ClipConsolidator~
+  - input: path to url csv of some sort, options, ranges
+  - output: clips taken from videos appended into one video file.
+    - want to keep track of time range in consolidated file that corresponds with source video/timerange start of clip
+
+
+* Steps
+** Step 1: Script that creates CSV of Channel Video urls
+With a CSV of a channel's video urls we can call download_with_options.py script
+for each video url.
+
+** Step 2: Script that creates csv of clip times of events for 1 video
+- Download 1 url from channel video url
+  - just captions?
+  - audio ?
+
+* Helpful links
+https://www.youtube.com/@restishistorypod
+- the primary channel i want to do this on

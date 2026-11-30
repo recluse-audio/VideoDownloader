@@ -1,0 +1,27 @@
+#+TITLE: ProjectVenv Summary
+#+DATE: 26-11-30
+#+LINK: c elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "%s"))
+
+* INTENDED_RESULTS
+  1. =CMD.org= block =create_venv= builds =venv/= from =requirements.txt= :: [[c:1259b1f]]
+  2. =requirements.txt= names =yt-dlp[default]= and =curl_cffi>=0.10,<0.17= :: [[c:1259b1f]]
+  3. each =CMD.org= Python block runs =venv/bin/python3= :: [[c:1259b1f]]
+  4. =update_yt_dlp_library= runs =venv/bin/pip install -U yt-dlp= :: [[c:1259b1f]]
+  5. =.claude/CLAUDE.md= names =venv/= as the =yt_dlp= source :: [[c:1259b1f]]
+
+* COMMITS
+  | commit       | what                                                                  |
+  |--------------+-----------------------------------------------------------------------|
+  | [[c:1259b1f]] | squash of increments 1 to 4 with requirements.txt and CMD.org and tests |
+
+* USER_TESTS [0/2]
+  #+begin_src sh :results output
+    cd ~/REPOS/PROJECTS/VIDEO_DOWNLOAD
+    venv/bin/python3 -m unittest -q tests.test_venv
+    python3 ~/.claude/skills/rd_cmd/check_cmd_org.py .
+  #+end_src
+
+  #+RESULTS:
+
+  - [ ] =tests.test_venv= prints OK
+  - [ ] =check_cmd_org.py= prints VIDEO_DOWNLOAD 4 commands

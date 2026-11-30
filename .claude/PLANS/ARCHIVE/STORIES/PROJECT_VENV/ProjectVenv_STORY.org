@@ -14,7 +14,7 @@
   :BRANCH:        ProjectVenv_26-11-29
   :BASE_REV:      e709eb6
   :REPO:          ~/REPOS/PROJECTS/VIDEO_DOWNLOAD
-  :STATE:         IN_PROGRESS
+  :STATE: DONE
   :HAND_EDITS:    off
   :MODE:          full
   :EPIC:          none
