@@ -3,7 +3,8 @@
 - `download.py` and `extract_channel_data.py` are the scripts in this repo
 - `download.py` and `extract_channel_data.py` call the `yt_dlp` Python library
 - `extract_channel_data.py` imports `prompt_yes_no()` from `download.py`
-- The installed `yt_dlp` is the apt package in `/usr/lib/python3/dist-packages/yt_dlp`
+- `yt_dlp` is installed in `venv/` from `requirements.txt` by the `CMD.org` block `create_venv`
+- `CMD.org` blocks run `venv/bin/python3`
 - `download.py` needs `ffmpeg` and `node` on `PATH`
 - Each `#+OUTPUT:` line in `CMD.org` names where that block writes
 - Read `#+OUTPUT:` lines and `download.py` for output paths

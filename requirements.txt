@@ -1,0 +1,2 @@
+yt-dlp[default]
+curl_cffi>=0.10,<0.17

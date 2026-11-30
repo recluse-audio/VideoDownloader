@@ -5,40 +5,52 @@
 * Running Codeblocks with =C c C c=
 
 - Each block runs from the repo root
+- Run Create venv once before every other block
 - Each download block asks for the URL at its prompt
 - Files land in OUTPUT/VIDEO/ and OUTPUT/AUDIO/ and OUTPUT/SUBTITLE/
 - Channel spreadsheets land in OUTPUT/CHANNELS/<CHANNEL_NAME>/
 
+* Create venv
+#+DESC: python3 -m venv venv then venv/bin/pip install -r requirements.txt
+#+PLAIN: Installs the downloader and its helpers inside this project folder.
+#+OUTPUT: venv/
+#+NEXT: run the Download with options block
+#+NAME: create_venv
+#+KIND: build
+#+BEGIN_SRC sh :session cmd :results silent
+python3 -m venv venv
+venv/bin/pip install -r requirements.txt
+#+END_SRC
+
 * Download with options
-#+DESC: download.py with no URL argument and -o OUTPUT
+#+DESC: venv/bin/python3 download.py with no URL argument and -o OUTPUT
 #+PLAIN: Asks for the URL and each option then saves the file.
 #+OUTPUT: OUTPUT/VIDEO/ or OUTPUT/AUDIO/ or OUTPUT/SUBTITLE/ by the chosen kind
 #+NEXT: open the file in the folder for the chosen kind
 #+NAME: download_with_options
 #+KIND: manual
 #+BEGIN_SRC sh :session cmd :results silent
-python3 download.py -o OUTPUT
+venv/bin/python3 download.py -o OUTPUT
 #+END_SRC
 
 * Create channel CSV
-#+DESC: extract_channel_data.py with -o OUTPUT and yt_dlp extract_flat per channel tab
+#+DESC: venv/bin/python3 extract_channel_data.py with -o OUTPUT and yt_dlp extract_flat per channel tab
 #+PLAIN: Asks for a channel and its options then saves a spreadsheet of its videos.
 #+OUTPUT: OUTPUT/CHANNELS/<CHANNEL_NAME>/<CHANNEL_NAME>.csv
 #+NEXT: open the CSV in a spreadsheet program
 #+NAME: extract_channel_data
 #+KIND: manual
 #+BEGIN_SRC sh :session cmd :results silent
-python3 extract_channel_data.py -o OUTPUT
+venv/bin/python3 extract_channel_data.py -o OUTPUT
 #+END_SRC
 
 * Update yt_dlp library
-#+DESC: apt install --only-upgrade for the yt-dlp package
+#+DESC: venv/bin/pip install -U for the yt-dlp package in venv/
 #+PLAIN: Updates the downloader when a site stops working.
-#+OUTPUT: /usr/lib/python3/dist-packages/yt_dlp
+#+OUTPUT: venv/
 #+NEXT: run the Download with options block again
 #+NAME: update_yt_dlp_library
 #+KIND: build
 #+BEGIN_SRC sh :session cmd :results silent
-sudo apt update
-sudo apt install --only-upgrade yt-dlp
+venv/bin/pip install -U "yt-dlp[default]"
 #+END_SRC

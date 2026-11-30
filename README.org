@@ -14,3 +14,6 @@ relies on ~yt-dlp~ library and ~ffmpeg~ . Frequently needs yt-dlp update it seem
 
 * USAGE
 Important CLI commands in this repo: [[file:CMD.org][CMD.org]]
+
+I have had issues with attempting to make a csv of a massive channel.
+This was resolved by limiting the num videos to scan to 50.
