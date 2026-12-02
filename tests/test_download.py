@@ -67,6 +67,7 @@ def make_args(url: str | None, kinds: list[str]) -> argparse.Namespace:
     args.browser = None
     args.time = None
     args.lang = "en"
+    args.sleep = 10
     return args
 
 
@@ -152,14 +153,15 @@ class TestPromptOptions(unittest.TestCase):
         self.assertEqual(fake_input.call_count, 5)
 
     def test_csv_path_skips_output_prompt(self) -> None:
-        answers = ["list.csv", "n", "n", "y", "n", "fr", "none", ""]
+        answers = ["list.csv", "n", "n", "y", "n", "fr", "30", "none", ""]
         fake_input = mock.MagicMock(side_effect=answers)
         start_args = make_args(None, ["video"])
         with mock.patch("builtins.input", fake_input):
             args = download.prompt_options(start_args)
         self.assertEqual(args.output, ".")
         self.assertEqual(args.lang, "fr")
-        self.assertEqual(fake_input.call_count, 8)
+        self.assertEqual(args.sleep, 30)
+        self.assertEqual(fake_input.call_count, 9)
 
 
 class TestMain(unittest.TestCase):
@@ -171,9 +173,12 @@ class TestMain(unittest.TestCase):
             "extract_audio": mock.MagicMock(),
         }
         fake_print = mock.MagicMock()
-        with mock.patch.multiple(download, **fakes), mock.patch("builtins.print", fake_print):
+        fake_sleep = mock.MagicMock()
+        with mock.patch.multiple(download, **fakes), mock.patch("builtins.print", fake_print), \
+                mock.patch.object(download.time, "sleep", fake_sleep):
             download.main()
         fakes["print"] = fake_print
+        fakes["sleep"] = fake_sleep
         return fakes
 
     def test_missing_url_calls_prompt_options(self) -> None:
@@ -216,6 +221,7 @@ class TestMain(unittest.TestCase):
             mock.call("URL2", title_dir, "subtitle", "best", None, None, "en"),
         ]
         self.assertEqual(fakes["download"].call_args_list, expected_calls)
+        fakes["sleep"].assert_called_once_with(10)
 
 
 class TestExtractAudio(unittest.TestCase):

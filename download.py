@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import yt_dlp
 
 KINDS = ["video", "audio", "subtitle", "metadata"]
@@ -194,6 +195,14 @@ def parse_arguments() -> argparse.Namespace:
         metavar="LANG",
         help="Subtitle language code (default: en)",
     )
+    parser.add_argument(
+        "-s",
+        "--sleep",
+        type=int,
+        default=10,
+        metavar="SECONDS",
+        help="Seconds to wait between CSV URLs (default: 10)",
+    )
     return parser.parse_args()
 
 
@@ -207,6 +216,17 @@ def prompt_choice(label: str, choices: list[str], default: str) -> str:
         if answer in choices:
             return answer
         print(f"Choose one of: {choice_list}")
+
+
+def prompt_sleep_seconds(default: int) -> int:
+    while True:
+        answer = input(f"Seconds between CSV URLs ({default}): ")
+        answer = answer.strip()
+        if answer == "":
+            return default
+        if answer.isdigit():
+            return int(answer)
+        print("Enter a whole number of seconds")
 
 
 def prompt_yes_no(question: str, default: bool) -> bool:
@@ -261,6 +281,8 @@ def prompt_options(args: argparse.Namespace) -> argparse.Namespace:
         output = output.strip()
         if output != "":
             args.output = output
+    else:
+        args.sleep = prompt_sleep_seconds(args.sleep)
 
     browser_choices = ["none"] + BROWSERS
     browser_default = "none"
@@ -305,7 +327,9 @@ def main() -> None:
         cookie_file = save_browser_cookies(args.browser)
 
     failed_count = 0
-    for url in urls:
+    for index, url in enumerate(urls):
+        if index > 0:
+            time.sleep(args.sleep)
         try:
             for kind in args.kinds:
                 if kind == "audio" and audio_from_video:
