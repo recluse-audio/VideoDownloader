@@ -10,6 +10,7 @@
 - Files land in OUTPUT/VIDEO/ and OUTPUT/AUDIO/ and OUTPUT/SUBTITLE/ and OUTPUT/METADATA/
 - A CSV path downloads each URL into <CSV dir>/VIDEOS/<VideoTitle>/
 - Channel spreadsheets land in OUTPUT/CHANNELS/<CHANNEL_HANDLE>/
+- Caption event spreadsheets land in OUTPUT/CHANNELS/<CHANNEL_HANDLE>/EVENTS/
 
 * Create venv
 #+DESC: python3 -m venv venv then venv/bin/pip install -r requirements.txt
@@ -43,6 +44,17 @@ venv/bin/python3 download.py -o OUTPUT
 #+KIND: manual
 #+BEGIN_SRC sh :session cmd :results silent
 venv/bin/python3 create_channel_video_url_CSV.py -o OUTPUT
+#+END_SRC
+
+* Create event CSV for video
+#+DESC: venv/bin/python3 create_event_CSV_for_video.py with a VIDEOS folder path and a caption phrase
+#+PLAIN: Asks for a VIDEOS folder and a phrase then saves the time ranges where the captions say it.
+#+OUTPUT: OUTPUT/CHANNELS/<CHANNEL_HANDLE>/EVENTS/<phrase>.csv and each VIDEOS/<VideoTitle>/SUBTITLE/EVENTS/<phrase>.csv
+#+NEXT: open the EVENTS CSV in a spreadsheet program
+#+NAME: create_event_CSV_for_video
+#+KIND: manual
+#+BEGIN_SRC sh :session cmd :results silent
+venv/bin/python3 create_event_CSV_for_video.py
 #+END_SRC
 
 * Update yt_dlp library

@@ -1,0 +1,630 @@
+#+TITLE: CreateEventCsv
+#+DATE: 26-12-01
+#+STARTUP: overview logdone
+#+TODO: TODO(t) ACTIVE(a) REVIEW(r) | DONE(d) DROPPED(x)
+
+- [X] USER PLAN APPROVAL
+- [X] USER PROTOTYPE APPROVAL
+- [X] USER MERGE APPROVAL
+
+* META
+  :PROPERTIES:
+  :STORY_NAME:    CreateEventCsv
+  :STORY_DIR:     CREATE_EVENT_CSV
+  :BRANCH:        CreateEventCsv_26-12-01
+  :BASE_REV:      e4ea38e
+  :REPO:          ~/REPOS/PROJECTS/VIDEO_DOWNLOAD
+  :STATE:         IN_PROGRESS
+  :HAND_EDITS:    off
+  :MODE:          full
+  :EPIC:          none
+  :EPIC_RESULTS:
+  :END:
+  - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "2da25c0"))][VIDEO_DOWNLOAD 2da25c0]] :: CreateEventCsv Increment 1
+
+* INTENDED_RESULTS
+  1. =create_event_CSV_for_video.py= asks for a =VIDEOS/= folder path and rejects any other path
+  2. Menu choice 1 or 2 prints "Video/Audio event detection not ready, coming soon" and choice 3 asks for a phrase and a span
+  3. Each =VIDEOS/<VideoTitle>/= gets =SUBTITLE/EVENTS/<phrase>.csv= with one row of url and caption match ranges ± span
+  4. =<channel dir>/EVENTS/<phrase>.csv= has one row per =VIDEOS/<VideoTitle>/= with an srt
+  5. The script prints "<N> matches to <phrase>" with N summed over every video
+
+* DESIGN
+  - =CMD.org= block =create_event_CSV_for_video= runs =main()=
+  - =main()= calls =analyze_channel_subtitles()= then =write_event_csv()= for the channel CSV
+  - =analyze_channel_subtitles()= calls =build_event_row()= and =write_event_csv()= once per video folder
+  - =build_event_row()= calls =read_srt_cues()= from =download.py= then =find_phrase_ranges()=
+  - =find_phrase_ranges()= keeps =cue_offsets= and =find_cue_index()= reads =cue_offsets=
+
+* CHANGES
+** create_event_CSV_for_video.py  [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/create_event_CSV_for_video.py][VIDEO_DOWNLOAD/create_event_CSV_for_video.py]]  :: 1 2 3 4 5
+#+begin_src diff
+--- /dev/null
++++ b/create_event_CSV_for_video.py
+@@ new file @@
++#!/usr/bin/env python3
++import csv
++import glob
++import json
++import os
++import re
++
++from download import read_srt_cues
++
++CSV_COLUMNS = ["url", "title", "words", "match_count", "ranges"]
++DEFAULT_SPAN_SECONDS = 2
++COMING_SOON = "Video/Audio event detection not ready, coming soon"
++
++
++def prompt_videos_dir() -> str:
++    while True:
++        answer = input("VIDEOS folder path: ")
++        answer = answer.strip()
++        videos_dir = os.path.expanduser(answer)
++        normal_dir = os.path.normpath(videos_dir)
++        folder_name = os.path.basename(normal_dir)
++        if folder_name == "VIDEOS" and os.path.isdir(normal_dir):
++            return normal_dir
++        print("Enter the path of a VIDEOS folder")
++
++
++def prompt_event_type() -> str:
++    while True:
++        print("Event Type To Detect:")
++        print("--------------")
++        print("[1] Video [Coming Soon]")
++        print("[2] Audio [Coming Soon]")
++        print("[3] Caption")
++        answer = input("Choice: ")
++        answer = answer.strip()
++        if answer == "3":
++            return "caption"
++        if answer in ["1", "2"]:
++            print(COMING_SOON)
++            continue
++        print("Choose 1 or 2 or 3")
++
++
++def prompt_phrase() -> str:
++    phrase = ""
++    while phrase == "":
++        phrase = input("Enter word or phrase to match: ")
++        phrase = phrase.strip()
++    return phrase
++
++
++def prompt_span_seconds(default: int) -> int:
++    while True:
++        answer = input(f"Seconds added on each side of a match ({default}): ")
++        answer = answer.strip()
++        if answer == "":
++            return default
++        if answer.isdigit():
++            return int(answer)
++        print("Enter a whole number of seconds")
++
++
++def parse_srt_seconds(timestamp: str) -> float:
++    stripped = timestamp.strip()
++    clock_text, millis_text = stripped.split(",")
++    hours_text, minutes_text, seconds_text = clock_text.split(":")
++    whole_seconds = int(hours_text) * 3600 + int(minutes_text) * 60 + int(seconds_text)
++    return whole_seconds + int(millis_text) / 1000
++
++
++def format_clock(seconds: float) -> str:
++    whole_seconds = int(seconds)
++    hours = whole_seconds // 3600
++    minutes = (whole_seconds % 3600) // 60
++    remainder = whole_seconds % 60
++    return f"{hours:02d}:{minutes:02d}:{remainder:02d}"
++
++
++def find_cue_index(cue_offsets: list[int], char_offset: int) -> int:
++    found_index = 0
++    for index, cue_offset in enumerate(cue_offsets):
++        if cue_offset <= char_offset:
++            found_index = index
++    return found_index
++
++
++def find_phrase_ranges(cues: list[tuple[str, list[str]]], phrase: str, span: int) -> list[tuple[float, float]]:
++    cue_starts = []
++    cue_ends = []
++    cue_offsets = []
++    transcript = ""
++    for timing, caption_lines in cues:
++        start_text, end_text = timing.split("-->")
++        cue_start = parse_srt_seconds(start_text)
++        cue_end = parse_srt_seconds(end_text)
++        cue_starts.append(cue_start)
++        cue_ends.append(cue_end)
++        cue_offsets.append(len(transcript))
++        cue_text = " ".join(caption_lines)
++        cue_text = cue_text.lower()
++        transcript = transcript + cue_text + " "
++    needle = phrase.lower()
++    escaped_needle = re.escape(needle)
++    pattern = r"\b" + escaped_needle + r"\b"
++    matches = re.finditer(pattern, transcript)
++    ranges = []
++    for match in matches:
++        first_cue = find_cue_index(cue_offsets, match.start())
++        last_cue = find_cue_index(cue_offsets, match.end() - 1)
++        range_start = max(cue_starts[first_cue] - span, 0)
++        range_end = cue_ends[last_cue] + span
++        ranges.append((range_start, range_end))
++    return ranges
++
++
++def read_video_info(video_dir: str) -> tuple[str, str]:
++    folder_name = os.path.basename(video_dir)
++    pattern = os.path.join(video_dir, "METADATA", "*.info.json")
++    info_paths = glob.glob(pattern)
++    if len(info_paths) == 0:
++        return "", folder_name
++    with open(info_paths[0], encoding="utf-8") as info_file:
++        info = json.load(info_file)
++    url = info.get("webpage_url", "")
++    title = info.get("title", folder_name)
++    return url, title
++
++
++def build_event_row(video_dir: str, phrase: str, span: int) -> dict | None:
++    pattern = os.path.join(video_dir, "SUBTITLE", "*.srt")
++    srt_paths = glob.glob(pattern)
++    if len(srt_paths) == 0:
++        return None
++    srt_paths.sort()
++    with open(srt_paths[0], encoding="utf-8") as srt_file:
++        srt_text = srt_file.read()
++    cues = read_srt_cues(srt_text)
++    ranges = find_phrase_ranges(cues, phrase, span)
++    range_texts = []
++    for range_start, range_end in ranges:
++        start_clock = format_clock(range_start)
++        end_clock = format_clock(range_end)
++        range_texts.append(f"{start_clock}-{end_clock}")
++    url, title = read_video_info(video_dir)
++    joined_ranges = ";".join(range_texts)
++    return {"url": url, "title": title, "words": phrase, "match_count": len(ranges), "ranges": joined_ranges}
++
++
++def name_event_csv(phrase: str) -> str:
++    safe_name = re.sub(r"[^A-Za-z0-9]+", "_", phrase)
++    safe_name = safe_name.strip("_")
++    return f"{safe_name}.csv"
++
++
++def write_event_csv(csv_path: str, rows: list[dict]) -> None:
++    csv_dir = os.path.dirname(csv_path)
++    os.makedirs(csv_dir, exist_ok=True)
++    with open(csv_path, "w", newline="", encoding="utf-8") as csv_file:
++        writer = csv.DictWriter(csv_file, fieldnames=CSV_COLUMNS)
++        writer.writeheader()
++        writer.writerows(rows)
++
++
++def analyze_channel_subtitles(videos_dir: str, phrase: str, span: int) -> list[dict]:
++    csv_name = name_event_csv(phrase)
++    rows = []
++    entry_names = os.listdir(videos_dir)
++    entry_names.sort()
++    for entry_name in entry_names:
++        video_dir = os.path.join(videos_dir, entry_name)
++        if not os.path.isdir(video_dir):
++            continue
++        row = build_event_row(video_dir, phrase, span)
++        if row is None:
++            continue
++        video_csv_path = os.path.join(video_dir, "SUBTITLE", "EVENTS", csv_name)
++        write_event_csv(video_csv_path, [row])
++        rows.append(row)
++    return rows
++
++
++def main() -> None:
++    videos_dir = prompt_videos_dir()
++    prompt_event_type()
++    phrase = prompt_phrase()
++    span = prompt_span_seconds(DEFAULT_SPAN_SECONDS)
++    rows = analyze_channel_subtitles(videos_dir, phrase, span)
++    channel_dir = os.path.dirname(videos_dir)
++    csv_name = name_event_csv(phrase)
++    combined_path = os.path.join(channel_dir, "EVENTS", csv_name)
++    write_event_csv(combined_path, rows)
++    match_total = 0
++    for row in rows:
++        match_total += row["match_count"]
++    print(f'{match_total} matches to "{phrase}"')
++    print(f"Saved {combined_path}")
++
++
++if __name__ == "__main__":
++    main()
+#+end_src
+
+** CMD.org  [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/CMD.org][VIDEO_DOWNLOAD/CMD.org]]  :: 1
+#+begin_src diff
+--- a/CMD.org
++++ b/CMD.org
+@@ Running Codeblocks with =C c C c= @@
+ - Channel spreadsheets land in OUTPUT/CHANNELS/<CHANNEL_HANDLE>/
++- Caption event spreadsheets land in OUTPUT/CHANNELS/<CHANNEL_HANDLE>/EVENTS/
+@@ Create channel CSV @@
+ venv/bin/python3 create_channel_video_url_CSV.py -o OUTPUT
+ #+END_SRC
++
++* Create event CSV for video
++#+DESC: venv/bin/python3 create_event_CSV_for_video.py with a VIDEOS folder path and a caption phrase
++#+PLAIN: Asks for a VIDEOS folder and a phrase then saves the time ranges where the captions say it.
++#+OUTPUT: OUTPUT/CHANNELS/<CHANNEL_HANDLE>/EVENTS/<phrase>.csv and each VIDEOS/<VideoTitle>/SUBTITLE/EVENTS/<phrase>.csv
++#+NEXT: open the EVENTS CSV in a spreadsheet program
++#+NAME: create_event_CSV_for_video
++#+KIND: manual
++#+BEGIN_SRC sh :session cmd :results silent
++venv/bin/python3 create_event_CSV_for_video.py
++#+END_SRC
+#+end_src
+
+** .claude/CLAUDE.md  [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/CLAUDE.md][VIDEO_DOWNLOAD/.claude/CLAUDE.md]]  :: 1
+#+begin_src diff
+--- a/.claude/CLAUDE.md
++++ b/.claude/CLAUDE.md
+@@ VIDEO_DOWNLOAD project rules @@
+-- `download.py` and `create_channel_video_url_CSV.py` are the scripts in this repo
++- `download.py` and `create_channel_video_url_CSV.py` and `create_event_CSV_for_video.py` are the scripts in this repo
+ - `download.py` and `create_channel_video_url_CSV.py` call the `yt_dlp` Python library
+ - `create_channel_video_url_CSV.py` imports `prompt_yes_no()` from `download.py`
++- `create_event_CSV_for_video.py` imports `read_srt_cues()` from `download.py`
+#+end_src
+
+* SCOPE
+  - read :: =download.py= =OUTPUT/CHANNELS/= =tests/=
+  - forbidden :: none
+
+* PROTOTYPE
+** DONE PROTO_1 end to end [3/3]
+   - [X] create_event_CSV_for_video.py
+   - [X] CMD.org
+   - [X] .claude/CLAUDE.md
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "ce2ca81"))][VIDEO_DOWNLOAD ce2ca81]] :: CreateEventCsv Increment 2
+
+* TESTS [14/14]
+** DONE TEST_1 prompt_videos_dir()  :: 1
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- /dev/null
++++ b/tests/test_create_event_CSV_for_video.py
+@@ new file @@
++import csv
++import json
++import os
++import tempfile
++import unittest
++from unittest import mock
++
++import create_event_CSV_for_video
++
++SRT_TEXT = (
++    "1\n00:00:01,230 --> 00:00:03,477\nwhen mammoths still\n\n"
++    "2\n00:00:03,487 --> 00:00:05,444\nwalked the earth\n\n"
++    "3\n00:01:10,000 --> 00:01:12,000\nthe Mammoths died\n"
++)
++
++
++def make_video_folder(videos_dir: str, title: str, url: str) -> str:
++    video_dir = os.path.join(videos_dir, title)
++    subtitle_dir = os.path.join(video_dir, "SUBTITLE")
++    metadata_dir = os.path.join(video_dir, "METADATA")
++    os.makedirs(subtitle_dir)
++    os.makedirs(metadata_dir)
++    srt_path = os.path.join(subtitle_dir, f"{title}.en.srt")
++    with open(srt_path, "w", encoding="utf-8") as srt_file:
++        srt_file.write(SRT_TEXT)
++    info = {"webpage_url": url, "title": title}
++    info_path = os.path.join(metadata_dir, f"{title}.info.json")
++    with open(info_path, "w", encoding="utf-8") as info_file:
++        json.dump(info, info_file)
++    return video_dir
++
++
++def read_csv_rows(csv_path: str) -> list[dict]:
++    with open(csv_path, newline="", encoding="utf-8") as csv_file:
++        reader = csv.DictReader(csv_file)
++        rows = list(reader)
++    return rows
++
++
++class TestPromptVideosDir(unittest.TestCase):
++    def test_rejects_folder_not_named_videos(self) -> None:
++        with tempfile.TemporaryDirectory() as root_dir:
++            videos_dir = os.path.join(root_dir, "VIDEOS")
++            os.makedirs(videos_dir)
++            answers = [root_dir, videos_dir + "/"]
++            with mock.patch("builtins.input", side_effect=answers):
++                with mock.patch("builtins.print"):
++                    result = create_event_CSV_for_video.prompt_videos_dir()
++        self.assertEqual(result, videos_dir)
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "f68f74b"))][VIDEO_DOWNLOAD f68f74b]] :: CreateEventCsv Increment 3
+
+** DONE TEST_2 prompt_event_type()  :: 2
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestPromptEventType @@
++class TestPromptEventType(unittest.TestCase):
++    def test_choices_one_and_two_print_coming_soon_and_repeat_menu(self) -> None:
++        with mock.patch("builtins.input", side_effect=["1", "2", "3"]):
++            with mock.patch("builtins.print") as fake_print:
++                result = create_event_CSV_for_video.prompt_event_type()
++        self.assertEqual(result, "caption")
++        printed = []
++        for call in fake_print.call_args_list:
++            printed.append(call.args[0])
++        coming_soon = "Video/Audio event detection not ready, coming soon"
++        self.assertEqual(printed.count(coming_soon), 2)
++        self.assertEqual(printed.count("[3] Caption"), 3)
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "f5853c9"))][VIDEO_DOWNLOAD f5853c9]] :: CreateEventCsv Increment 4
+
+** DONE TEST_3 prompt_phrase()  :: 2
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestPromptPhrase @@
++class TestPromptPhrase(unittest.TestCase):
++    def test_repeats_on_empty_and_strips_answer(self) -> None:
++        with mock.patch("builtins.input", side_effect=["", "  the earth  "]):
++            result = create_event_CSV_for_video.prompt_phrase()
++        self.assertEqual(result, "the earth")
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "0f0ff1e"))][VIDEO_DOWNLOAD 0f0ff1e]] :: CreateEventCsv Increment 5
+
+** DONE TEST_4 prompt_span_seconds()  :: 2
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestPromptSpanSeconds @@
++class TestPromptSpanSeconds(unittest.TestCase):
++    def test_empty_answer_returns_default(self) -> None:
++        with mock.patch("builtins.input", side_effect=[""]):
++            result = create_event_CSV_for_video.prompt_span_seconds(5)
++        self.assertEqual(result, 5)
++
++    def test_repeats_until_whole_number(self) -> None:
++        with mock.patch("builtins.input", side_effect=["x", "7"]):
++            with mock.patch("builtins.print"):
++                result = create_event_CSV_for_video.prompt_span_seconds(5)
++        self.assertEqual(result, 7)
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "5341b5a"))][VIDEO_DOWNLOAD 5341b5a]] :: CreateEventCsv Increment 6
+
+** DONE TEST_5 parse_srt_seconds()  :: 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestParseSrtSeconds @@
++class TestParseSrtSeconds(unittest.TestCase):
++    def test_reads_hours_minutes_seconds_and_millis(self) -> None:
++        result = create_event_CSV_for_video.parse_srt_seconds(" 01:02:03,450 ")
++        self.assertAlmostEqual(result, 3723.45)
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "e0ed768"))][VIDEO_DOWNLOAD e0ed768]] :: CreateEventCsv Increment 7
+
+** DONE TEST_6 format_clock()  :: 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestFormatClock @@
++class TestFormatClock(unittest.TestCase):
++    def test_drops_fraction_and_pads_fields(self) -> None:
++        result = create_event_CSV_for_video.format_clock(3723.9)
++        self.assertEqual(result, "01:02:03")
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "c7a6dcb"))][VIDEO_DOWNLOAD c7a6dcb]] :: CreateEventCsv Increment 8
+
+** DONE TEST_7 find_cue_index()  :: 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestFindCueIndex @@
++class TestFindCueIndex(unittest.TestCase):
++    def test_returns_last_cue_starting_at_or_under_offset(self) -> None:
++        cue_offsets = [0, 20, 40]
++        self.assertEqual(create_event_CSV_for_video.find_cue_index(cue_offsets, 0), 0)
++        self.assertEqual(create_event_CSV_for_video.find_cue_index(cue_offsets, 25), 1)
++        self.assertEqual(create_event_CSV_for_video.find_cue_index(cue_offsets, 45), 2)
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "95866b4"))][VIDEO_DOWNLOAD 95866b4]] :: CreateEventCsv Increment 9
+
+** DONE TEST_8 find_phrase_ranges()  :: 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestFindPhraseRanges @@
++class TestFindPhraseRanges(unittest.TestCase):
++    def test_phrase_across_two_cues_spans_both(self) -> None:
++        cues = create_event_CSV_for_video.read_srt_cues(SRT_TEXT)
++        ranges = create_event_CSV_for_video.find_phrase_ranges(cues, "still walked", 5)
++        self.assertEqual(len(ranges), 1)
++        self.assertAlmostEqual(ranges[0][0], 0.0)
++        self.assertAlmostEqual(ranges[0][1], 10.444)
++
++    def test_matches_whole_words_ignoring_case(self) -> None:
++        cues = create_event_CSV_for_video.read_srt_cues(SRT_TEXT)
++        ranges = create_event_CSV_for_video.find_phrase_ranges(cues, "mammoths", 2)
++        self.assertEqual(len(ranges), 2)
++        self.assertAlmostEqual(ranges[1][0], 68.0)
++        self.assertAlmostEqual(ranges[1][1], 74.0)
++        partial_ranges = create_event_CSV_for_video.find_phrase_ranges(cues, "mammoth", 2)
++        self.assertEqual(len(partial_ranges), 0)
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "59b3880"))][VIDEO_DOWNLOAD 59b3880]] :: CreateEventCsv Increment 10
+
+** DONE TEST_9 read_video_info()  :: 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestReadVideoInfo @@
++class TestReadVideoInfo(unittest.TestCase):
++    def test_reads_url_and_title_from_info_json(self) -> None:
++        with tempfile.TemporaryDirectory() as videos_dir:
++            video_dir = make_video_folder(videos_dir, "Mammoths", "https://example.com/m")
++            result = create_event_CSV_for_video.read_video_info(video_dir)
++        self.assertEqual(result, ("https://example.com/m", "Mammoths"))
++
++    def test_missing_metadata_returns_folder_name(self) -> None:
++        with tempfile.TemporaryDirectory() as videos_dir:
++            video_dir = os.path.join(videos_dir, "Bare")
++            os.makedirs(video_dir)
++            result = create_event_CSV_for_video.read_video_info(video_dir)
++        self.assertEqual(result, ("", "Bare"))
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "55ea3a7"))][VIDEO_DOWNLOAD 55ea3a7]] :: CreateEventCsv Increment 11
+
+** DONE TEST_10 build_event_row()  :: 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestBuildEventRow @@
++class TestBuildEventRow(unittest.TestCase):
++    def test_row_has_url_and_clock_ranges(self) -> None:
++        with tempfile.TemporaryDirectory() as videos_dir:
++            video_dir = make_video_folder(videos_dir, "Mammoths", "https://example.com/m")
++            row = create_event_CSV_for_video.build_event_row(video_dir, "mammoths", 2)
++        expected = {
++            "url": "https://example.com/m",
++            "title": "Mammoths",
++            "words": "mammoths",
++            "match_count": 2,
++            "ranges": "00:00:00-00:00:05;00:01:08-00:01:14",
++        }
++        self.assertEqual(row, expected)
++
++    def test_folder_without_srt_returns_none(self) -> None:
++        with tempfile.TemporaryDirectory() as videos_dir:
++            video_dir = os.path.join(videos_dir, "Bare")
++            os.makedirs(video_dir)
++            row = create_event_CSV_for_video.build_event_row(video_dir, "mammoths", 2)
++        self.assertIsNone(row)
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "628ab42"))][VIDEO_DOWNLOAD 628ab42]] :: CreateEventCsv Increment 12
+
+** DONE TEST_11 name_event_csv()  :: 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestNameEventCsv @@
++class TestNameEventCsv(unittest.TestCase):
++    def test_replaces_unsafe_characters(self) -> None:
++        result = create_event_CSV_for_video.name_event_csv("Walked the Earth!")
++        self.assertEqual(result, "Walked_the_Earth.csv")
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "118feeb"))][VIDEO_DOWNLOAD 118feeb]] :: CreateEventCsv Increment 13
+
+** DONE TEST_12 write_event_csv()  :: 3 4
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestWriteEventCsv @@
++class TestWriteEventCsv(unittest.TestCase):
++    def test_creates_folder_and_writes_header_and_rows(self) -> None:
++        row = {"url": "u", "title": "t", "words": "w", "match_count": 1, "ranges": "00:00:00-00:00:05"}
++        with tempfile.TemporaryDirectory() as root_dir:
++            csv_path = os.path.join(root_dir, "EVENTS", "w.csv")
++            create_event_CSV_for_video.write_event_csv(csv_path, [row])
++            rows = read_csv_rows(csv_path)
++        self.assertEqual(list(rows[0].keys()), create_event_CSV_for_video.CSV_COLUMNS)
++        self.assertEqual(rows[0]["ranges"], "00:00:00-00:00:05")
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "2c47e9d"))][VIDEO_DOWNLOAD 2c47e9d]] :: CreateEventCsv Increment 14
+
+** DONE TEST_13 analyze_channel_subtitles()  :: 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestAnalyzeChannelSubtitles @@
++class TestAnalyzeChannelSubtitles(unittest.TestCase):
++    def test_writes_one_csv_per_video_folder(self) -> None:
++        with tempfile.TemporaryDirectory() as videos_dir:
++            first_dir = make_video_folder(videos_dir, "First", "https://example.com/1")
++            make_video_folder(videos_dir, "Second", "https://example.com/2")
++            stray_path = os.path.join(videos_dir, "stray.txt")
++            with open(stray_path, "w", encoding="utf-8") as stray_file:
++                stray_file.write("x")
++            rows = create_event_CSV_for_video.analyze_channel_subtitles(videos_dir, "mammoths", 2)
++            first_csv_path = os.path.join(first_dir, "SUBTITLE", "EVENTS", "mammoths.csv")
++            first_rows = read_csv_rows(first_csv_path)
++        self.assertEqual(len(rows), 2)
++        self.assertEqual(len(first_rows), 1)
++        self.assertEqual(first_rows[0]["url"], "https://example.com/1")
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "b945f0d"))][VIDEO_DOWNLOAD b945f0d]] :: CreateEventCsv Increment 15
+
+** DONE TEST_14 main()  :: 1 4 5
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py][VIDEO_DOWNLOAD/tests/test_create_event_CSV_for_video.py]]
+#+begin_src diff
+--- a/tests/test_create_event_CSV_for_video.py
++++ b/tests/test_create_event_CSV_for_video.py
+@@ TestMain @@
++class TestMain(unittest.TestCase):
++    def test_writes_combined_csv_and_prints_match_total(self) -> None:
++        with tempfile.TemporaryDirectory() as channel_dir:
++            videos_dir = os.path.join(channel_dir, "VIDEOS")
++            make_video_folder(videos_dir, "First", "https://example.com/1")
++            make_video_folder(videos_dir, "Second", "https://example.com/2")
++            answers = [videos_dir, "3", "mammoths", "2"]
++            with mock.patch("builtins.input", side_effect=answers):
++                with mock.patch("builtins.print") as fake_print:
++                    create_event_CSV_for_video.main()
++            combined_path = os.path.join(channel_dir, "EVENTS", "mammoths.csv")
++            combined_rows = read_csv_rows(combined_path)
++        self.assertEqual(len(combined_rows), 2)
++        printed = []
++        for call in fake_print.call_args_list:
++            printed.append(call.args[0])
++        self.assertIn('4 matches to "mammoths"', printed)
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "c367cc5"))][VIDEO_DOWNLOAD c367cc5]] :: CreateEventCsv Increment 16
