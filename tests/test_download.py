@@ -77,6 +77,48 @@ def parse_command_line(argv: list[str]) -> argparse.Namespace:
     return args
 
 
+ROLLING_SRT = (
+    "1\n00:00:00,080 --> 00:00:02,070\n\nIn Texas\n\n"
+    "2\n00:00:02,070 --> 00:00:02,080\nIn Texas\n \n\n"
+    "3\n00:00:02,080 --> 00:00:05,030\nIn Texas\nCalifornia my Texas\n\n"
+)
+
+DEDUPED_SRT = (
+    "1\n00:00:00,080 --> 00:00:02,070\nIn Texas\n\n"
+    "2\n00:00:02,080 --> 00:00:05,030\nCalifornia my Texas\n"
+)
+
+
+class TestRemoveRepeatedCaptionLines(unittest.TestCase):
+    def write_srt(self, srt_text: str) -> str:
+        temp_dir = tempfile.mkdtemp()
+        srt_path = os.path.join(temp_dir, "clip.en.srt")
+        with open(srt_path, "w", encoding="utf-8") as srt_file:
+            srt_file.write(srt_text)
+        return srt_path
+
+    def read_srt(self, srt_path: str) -> str:
+        with open(srt_path, encoding="utf-8") as srt_file:
+            return srt_file.read()
+
+    def test_rolling_captions_keep_each_line_once(self) -> None:
+        srt_path = self.write_srt(ROLLING_SRT)
+        download.remove_repeated_caption_lines(srt_path)
+        self.assertEqual(self.read_srt(srt_path), DEDUPED_SRT)
+
+    def test_second_run_leaves_file_unchanged(self) -> None:
+        srt_path = self.write_srt(ROLLING_SRT)
+        download.remove_repeated_caption_lines(srt_path)
+        download.remove_repeated_caption_lines(srt_path)
+        self.assertEqual(self.read_srt(srt_path), DEDUPED_SRT)
+
+    def test_subtitle_download_dedupes_requested_srt(self) -> None:
+        srt_path = self.write_srt(ROLLING_SRT)
+        info = {"requested_subtitles": {"en": {"filepath": srt_path}}}
+        run_download("subtitle", "best", "en", info)
+        self.assertEqual(self.read_srt(srt_path), DEDUPED_SRT)
+
+
 class TestParseArguments(unittest.TestCase):
     def test_flags_set_kinds_quality_lang(self) -> None:
         argv = ["download.py", "URL", "--kind", "audio", "--quality", "720p", "--lang", "de"]

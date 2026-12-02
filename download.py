@@ -107,10 +107,69 @@ def download(url: str, output_dir: str, kind: str, quality: str, cookie_file: st
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
 
+    if kind == "subtitle":
+        remove_repeated_lines_in_subtitles(info)
+
     downloads = info.get("requested_downloads", [])
     if len(downloads) == 0:
         return None
     return downloads[0]["filepath"]
+
+
+def read_srt_cues(srt_text: str) -> list[tuple[str, list[str]]]:
+    lines = srt_text.splitlines()
+    cues = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        is_cue_start = False
+        if line.strip().isdigit() and index + 1 < len(lines):
+            if "-->" in lines[index + 1]:
+                is_cue_start = True
+        if is_cue_start:
+            timing = lines[index + 1]
+            cues.append((timing, []))
+            index += 2
+            continue
+        stripped_line = line.strip()
+        if len(cues) > 0 and stripped_line != "":
+            cues[-1][1].append(stripped_line)
+        index += 1
+    return cues
+
+
+def remove_repeated_caption_lines(srt_path: str) -> None:
+    with open(srt_path, encoding="utf-8") as srt_file:
+        srt_text = srt_file.read()
+    cues = read_srt_cues(srt_text)
+    output_lines = []
+    previous_lines = []
+    cue_number = 0
+    for timing, caption_lines in cues:
+        new_lines = []
+        for caption_line in caption_lines:
+            if caption_line not in previous_lines:
+                new_lines.append(caption_line)
+        previous_lines = caption_lines
+        if len(new_lines) == 0:
+            continue
+        cue_number += 1
+        output_lines.append(str(cue_number))
+        output_lines.append(timing)
+        output_lines.extend(new_lines)
+        output_lines.append("")
+    with open(srt_path, "w", encoding="utf-8") as srt_file:
+        srt_file.write("\n".join(output_lines))
+
+
+def remove_repeated_lines_in_subtitles(info: dict) -> None:
+    requested_subtitles = info.get("requested_subtitles")
+    if requested_subtitles is None:
+        return
+    for subtitle in requested_subtitles.values():
+        subtitle_path = subtitle.get("filepath", "")
+        if subtitle_path.endswith(".srt") and os.path.exists(subtitle_path):
+            remove_repeated_caption_lines(subtitle_path)
 
 
 def extract_audio(video_path: str) -> None:
