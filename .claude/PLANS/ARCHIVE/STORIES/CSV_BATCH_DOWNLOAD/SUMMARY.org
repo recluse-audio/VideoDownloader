@@ -1,0 +1,25 @@
+#+TITLE: CsvBatchDownload Summary
+#+DATE: 26-12-01
+#+LINK: c elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "%s"))
+
+* INTENDED_RESULTS
+  1. =download.py= accepts a CSV path of video URLs in place of one video URL :: [[c:a4cdc97]]
+  2. A CSV in =OUTPUT/CHANNELS/<CHANNEL_HANDLE>/= puts each URL in =VIDEOS/<VideoTitle>/= :: [[c:a4cdc97]]
+  3. Captions land in =VIDEOS/<VideoTitle>/SUBTITLE/= as srt :: [[c:a4cdc97]]
+  4. A metadata json lands in =VIDEOS/<VideoTitle>/METADATA/= :: [[c:a4cdc97]]
+  5. Captions and video and audio and metadata use the =download_with_options= prompts :: [[c:a4cdc97]]
+
+* COMMITS
+  | commit       | what                                                                          |
+  |--------------+-------------------------------------------------------------------------------|
+  | [[c:a4cdc97]] | CSV input and metadata kind in =download.py= and handle label in channel CSV |
+
+* USER_TESTS [1/1]
+  #+begin_src sh :results output
+    cd ~/REPOS/PROJECTS/VIDEO_DOWNLOAD
+    venv/bin/python3 -m unittest -q tests.test_download tests.test_create_channel_video_url_CSV tests.test_venv
+  #+end_src
+
+  #+RESULTS:
+
+  - [X] =download_with_options= run with =@restishistorypod.csv= before USER PROTOTYPE APPROVAL

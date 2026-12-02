@@ -5,12 +5,13 @@
   Everything here is finished. STATUS.org lists only live work.
 
 * STORIES
-| story                                                                                                                               | epic | summary                                                                                                          |
-|-------------------------------------------------------------------------------------------------------------------------------------+------+------------------------------------------------------------------------------------------------------------------|
-| [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/DOWNLOAD_OPTIONS/DownloadOptions_STORY.org][DOWNLOAD_OPTIONS]] | none | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/DOWNLOAD_OPTIONS/SUMMARY.org][SUMMARY.org]] |
-| [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/LIST_CHANNEL/ListChannel_STORY.org][LIST_CHANNEL]]             | none | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/LIST_CHANNEL/SUMMARY.org][SUMMARY.org]]     |
-| [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/PROJECT_VENV/ProjectVenv_STORY.org][PROJECT_VENV]]             | none | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/PROJECT_VENV/SUMMARY.org][SUMMARY.org]]     |
-| [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/REPO_SETUP/RepoSetup_STORY.org][REPO_SETUP]]                   | none | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/REPO_SETUP/SUMMARY.org][SUMMARY.org]]       |
+| story                                                                                                                                    | epic | summary                                                                                                            |
+|------------------------------------------------------------------------------------------------------------------------------------------+------+--------------------------------------------------------------------------------------------------------------------|
+| [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/CSV_BATCH_DOWNLOAD/CsvBatchDownload_STORY.org][CSV_BATCH_DOWNLOAD]] | none | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/CSV_BATCH_DOWNLOAD/SUMMARY.org][SUMMARY.org]] |
+| [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/DOWNLOAD_OPTIONS/DownloadOptions_STORY.org][DOWNLOAD_OPTIONS]]      | none | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/DOWNLOAD_OPTIONS/SUMMARY.org][SUMMARY.org]]   |
+| [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/LIST_CHANNEL/ListChannel_STORY.org][LIST_CHANNEL]]                  | none | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/LIST_CHANNEL/SUMMARY.org][SUMMARY.org]]       |
+| [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/PROJECT_VENV/ProjectVenv_STORY.org][PROJECT_VENV]]                  | none | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/PROJECT_VENV/SUMMARY.org][SUMMARY.org]]       |
+| [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/REPO_SETUP/RepoSetup_STORY.org][REPO_SETUP]]                        | none | [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/.claude/PLANS/ARCHIVE/STORIES/REPO_SETUP/SUMMARY.org][SUMMARY.org]]         |
 
 * EPICS
 | epic | stories |
