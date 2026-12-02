@@ -204,8 +204,20 @@ def read_csv_urls(csv_path: str) -> list[str]:
     with open(csv_path, newline="", encoding="utf-8") as csv_file:
         reader = csv.DictReader(csv_file)
         for row in reader:
-            urls.append(row["url"])
+            url = row["url"]
+            if url is None:
+                continue
+            url = url.strip()
+            if not url.startswith("http"):
+                continue
+            urls.append(url)
     return urls
+
+
+def select_csv_rows(urls: list[str], start: int, length: int) -> list[str]:
+    first_index = start - 1
+    end_index = first_index + length
+    return urls[first_index:end_index]
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -262,7 +274,20 @@ def parse_arguments() -> argparse.Namespace:
         metavar="SECONDS",
         help="Seconds to wait between CSV URLs (default: 10)",
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "-r",
+        "--rows",
+        nargs=2,
+        type=int,
+        default=None,
+        metavar=("START", "LENGTH"),
+        help="CSV URL rows to download from row START counted from 1 for LENGTH rows (default: every row)",
+    )
+    args = parser.parse_args()
+    if args.rows is not None:
+        if args.rows[0] < 1 or args.rows[1] < 1:
+            parser.error("--rows START and LENGTH must be 1 or more")
+    return args
 
 
 def prompt_choice(label: str, choices: list[str], default: str) -> str:
@@ -286,6 +311,24 @@ def prompt_sleep_seconds(default: int) -> int:
         if answer.isdigit():
             return int(answer)
         print("Enter a whole number of seconds")
+
+
+def prompt_csv_rows() -> list[int] | None:
+    while True:
+        start = input("First CSV row (empty for every row): ")
+        start = start.strip()
+        if start == "":
+            return None
+        if start.isdigit() and int(start) >= 1:
+            break
+        print("Enter a row number of 1 or more")
+    while True:
+        length = input("Row count: ")
+        length = length.strip()
+        if length.isdigit() and int(length) >= 1:
+            break
+        print("Enter a row count of 1 or more")
+    return [int(start), int(length)]
 
 
 def prompt_yes_no(question: str, default: bool) -> bool:
@@ -342,6 +385,7 @@ def prompt_options(args: argparse.Namespace) -> argparse.Namespace:
             args.output = output
     else:
         args.sleep = prompt_sleep_seconds(args.sleep)
+        args.rows = prompt_csv_rows()
 
     browser_choices = ["none"] + BROWSERS
     browser_default = "none"
@@ -375,6 +419,8 @@ def main() -> None:
         csv_dir = os.path.dirname(csv_path)
         output_dir = os.path.join(csv_dir, "VIDEOS", "%(title)s")
         urls = read_csv_urls(csv_path)
+        if args.rows is not None:
+            urls = select_csv_rows(urls, args.rows[0], args.rows[1])
     else:
         output_dir = args.output
         urls = [args.url]

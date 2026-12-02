@@ -68,6 +68,7 @@ def make_args(url: str | None, kinds: list[str]) -> argparse.Namespace:
     args.time = None
     args.lang = "en"
     args.sleep = 10
+    args.rows = None
     return args
 
 
@@ -195,7 +196,7 @@ class TestPromptOptions(unittest.TestCase):
         self.assertEqual(fake_input.call_count, 5)
 
     def test_csv_path_skips_output_prompt(self) -> None:
-        answers = ["list.csv", "n", "n", "y", "n", "fr", "30", "none", ""]
+        answers = ["list.csv", "n", "n", "y", "n", "fr", "30", "", "none", ""]
         fake_input = mock.MagicMock(side_effect=answers)
         start_args = make_args(None, ["video"])
         with mock.patch("builtins.input", fake_input):
@@ -203,7 +204,17 @@ class TestPromptOptions(unittest.TestCase):
         self.assertEqual(args.output, ".")
         self.assertEqual(args.lang, "fr")
         self.assertEqual(args.sleep, 30)
-        self.assertEqual(fake_input.call_count, 9)
+        self.assertIsNone(args.rows)
+        self.assertEqual(fake_input.call_count, 10)
+
+    def test_csv_path_asks_first_row_and_row_count(self) -> None:
+        answers = ["list.csv", "n", "n", "y", "n", "fr", "30", "5", "8", "none", ""]
+        fake_input = mock.MagicMock(side_effect=answers)
+        start_args = make_args(None, ["video"])
+        with mock.patch("builtins.input", fake_input):
+            args = download.prompt_options(start_args)
+        self.assertEqual(args.rows, [5, 8])
+        self.assertEqual(fake_input.call_count, 11)
 
 
 class TestMain(unittest.TestCase):
@@ -265,6 +276,15 @@ class TestMain(unittest.TestCase):
         self.assertEqual(fakes["download"].call_args_list, expected_calls)
         fakes["sleep"].assert_called_once_with(10)
 
+    def test_csv_rows_download_selected_urls(self) -> None:
+        parsed_args = make_args("LIST/list.csv", ["subtitle"])
+        parsed_args.rows = [2, 1]
+        fake_read = mock.MagicMock(return_value=["URL1", "URL2", "URL3"])
+        with mock.patch.object(download, "read_csv_urls", fake_read):
+            fakes = self.run_main(parsed_args, parsed_args)
+        title_dir = os.path.join("LIST", "VIDEOS", "%(title)s")
+        fakes["download"].assert_called_once_with("URL2", title_dir, "subtitle", "best", None, None, "en")
+
 
 class TestExtractAudio(unittest.TestCase):
     def test_writes_mp3_in_audio_dir(self) -> None:
@@ -284,13 +304,28 @@ class TestExtractAudio(unittest.TestCase):
         self.assertTrue(fake_run.call_args.kwargs["check"])
 
 
+class TestSelectCsvRows(unittest.TestCase):
+    def test_returns_length_rows_from_start(self) -> None:
+        urls = ["URL1", "URL2", "URL3", "URL4", "URL5"]
+        selected = download.select_csv_rows(urls, 2, 3)
+        self.assertEqual(selected, ["URL2", "URL3", "URL4"])
+
+    def test_length_past_last_row_stops_at_last_row(self) -> None:
+        urls = ["URL1", "URL2", "URL3"]
+        selected = download.select_csv_rows(urls, 3, 5)
+        self.assertEqual(selected, ["URL3"])
+
+
 class TestReadCsvUrls(unittest.TestCase):
-    def test_reads_url_column_in_row_order(self) -> None:
+    def test_reads_url_column_in_row_order_and_skips_rows_without_url(self) -> None:
         with tempfile.TemporaryDirectory() as csv_dir:
             csv_path = os.path.join(csv_dir, "list.csv")
             with open(csv_path, "w", encoding="utf-8") as csv_file:
                 csv_file.write("tab,title,url\n")
                 csv_file.write("videos,One,https://example.com/1\n")
+                csv_file.write("videos,Blank,\n")
+                csv_file.write("videos,Note,see below\n")
+                csv_file.write("videos\n")
                 csv_file.write("videos,Two,https://example.com/2\n")
             urls = download.read_csv_urls(csv_path)
         self.assertEqual(urls, ["https://example.com/1", "https://example.com/2"])

@@ -1,0 +1,206 @@
+#+TITLE: CsvRowRange
+#+DATE: 26-12-02
+#+STARTUP: overview logdone
+#+TODO: TODO(t) ACTIVE(a) REVIEW(r) | DONE(d) DROPPED(x)
+
+- [X] USER PLAN APPROVAL
+- [X] USER PROTOTYPE APPROVAL
+- [X] USER MERGE APPROVAL
+
+* META
+  :PROPERTIES:
+  :STORY_NAME:    CsvRowRange
+  :STORY_DIR:     CSV_ROW_RANGE
+  :BRANCH:        CsvRowRange_26-12-02
+  :BASE_REV:      4ca01b5
+  :REPO:          ~/REPOS/PROJECTS/VIDEO_DOWNLOAD
+  :STATE:         IN_PROGRESS
+  :HAND_EDITS:    off
+  :MODE:          lite
+  :EPIC:          none
+  :EPIC_RESULTS:
+  :END:
+  - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "297c2a0"))][VIDEO_DOWNLOAD 297c2a0]] :: CsvRowRange Increment 1
+
+* INTENDED_RESULTS
+  1. =download.py -r 5 8 list.csv= downloads 8 URL rows from URL row 5 and skips CSV rows without a URL.
+  2. =prompt_options()= asks for a first CSV row and a row count when given a CSV path.
+
+* DESIGN
+
+* CHANGES
+** download.py  [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/download.py][VIDEO_DOWNLOAD/download.py]]  :: 1 2
+#+begin_src diff
+--- a/download.py
++++ b/download.py
+@@ read_csv_urls @@
+ def read_csv_urls(csv_path: str) -> list[str]:
+     urls = []
+     with open(csv_path, newline="", encoding="utf-8") as csv_file:
+         reader = csv.DictReader(csv_file)
+         for row in reader:
+-            urls.append(row["url"])
++            url = row["url"]
++            if url is None:
++                continue
++            url = url.strip()
++            if not url.startswith("http"):
++                continue
++            urls.append(url)
+     return urls
++
++
++def select_csv_rows(urls: list[str], start: int, length: int) -> list[str]:
++    first_index = start - 1
++    end_index = first_index + length
++    return urls[first_index:end_index]
+@@ parse_arguments @@
+ def parse_arguments() -> argparse.Namespace:
+ ...
+         help="Seconds to wait between CSV URLs (default: 10)",
+     )
+-    return parser.parse_args()
++    parser.add_argument(
++        "-r",
++        "--rows",
++        nargs=2,
++        type=int,
++        default=None,
++        metavar=("START", "LENGTH"),
++        help="CSV URL rows to download from row START counted from 1 for LENGTH rows (default: every row)",
++    )
++    args = parser.parse_args()
++    if args.rows is not None:
++        if args.rows[0] < 1 or args.rows[1] < 1:
++            parser.error("--rows START and LENGTH must be 1 or more")
++    return args
+@@ prompt_sleep_seconds @@
++def prompt_csv_rows() -> list[int] | None:
++    while True:
++        start = input("First CSV row (empty for every row): ")
++        start = start.strip()
++        if start == "":
++            return None
++        if start.isdigit() and int(start) >= 1:
++            break
++        print("Enter a row number of 1 or more")
++    while True:
++        length = input("Row count: ")
++        length = length.strip()
++        if length.isdigit() and int(length) >= 1:
++            break
++        print("Enter a row count of 1 or more")
++    return [int(start), int(length)]
++
++
+ def prompt_yes_no(question: str, default: bool) -> bool:
+@@ prompt_options @@
+ def prompt_options(args: argparse.Namespace) -> argparse.Namespace:
+ ...
+     else:
+         args.sleep = prompt_sleep_seconds(args.sleep)
++        args.rows = prompt_csv_rows()
+@@ main @@
+ def main() -> None:
+ ...
+         urls = read_csv_urls(csv_path)
++        if args.rows is not None:
++            urls = select_csv_rows(urls, args.rows[0], args.rows[1])
+#+end_src
+
+* SCOPE
+  - read :: =download.py= =tests/test_download.py= =CMD.org=
+  - write :: =download.py= =tests/test_download.py=
+  - forbidden :: =create_channel_video_url_CSV.py= =create_event_CSV_for_video.py=
+
+* PROTOTYPE
+** DONE PROTO_1 end to end [1/1]
+   - [X] download.py
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "67fb332"))][VIDEO_DOWNLOAD 67fb332]] :: CsvRowRange Increment 2
+
+* TESTS [3/3]
+** DONE TEST_1 select_csv_rows()  :: 1
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_download.py][VIDEO_DOWNLOAD/tests/test_download.py]]
+#+begin_src diff
+--- a/tests/test_download.py
++++ b/tests/test_download.py
+@@ make_args @@
+ def make_args(url: str | None, kinds: list[str]) -> argparse.Namespace:
+ ...
+     args.sleep = 10
++    args.rows = None
+     return args
+@@ TestMain @@
++    def test_csv_rows_download_selected_urls(self) -> None:
++        parsed_args = make_args("LIST/list.csv", ["subtitle"])
++        parsed_args.rows = [2, 1]
++        fake_read = mock.MagicMock(return_value=["URL1", "URL2", "URL3"])
++        with mock.patch.object(download, "read_csv_urls", fake_read):
++            fakes = self.run_main(parsed_args, parsed_args)
++        title_dir = os.path.join("LIST", "VIDEOS", "%(title)s")
++        fakes["download"].assert_called_once_with("URL2", title_dir, "subtitle", "best", None, None, "en")
++
+@@ TestReadCsvUrls @@
++class TestSelectCsvRows(unittest.TestCase):
++    def test_returns_length_rows_from_start(self) -> None:
++        urls = ["URL1", "URL2", "URL3", "URL4", "URL5"]
++        selected = download.select_csv_rows(urls, 2, 3)
++        self.assertEqual(selected, ["URL2", "URL3", "URL4"])
++
++    def test_length_past_last_row_stops_at_last_row(self) -> None:
++        urls = ["URL1", "URL2", "URL3"]
++        selected = download.select_csv_rows(urls, 3, 5)
++        self.assertEqual(selected, ["URL3"])
++
++
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "07eb089"))][VIDEO_DOWNLOAD 07eb089]] :: CsvRowRange Increment 3
+
+** DONE TEST_2 prompt_csv_rows()  :: 2
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_download.py][VIDEO_DOWNLOAD/tests/test_download.py]]
+#+begin_src diff
+--- a/tests/test_download.py
++++ b/tests/test_download.py
+@@ TestPromptOptions @@
+     def test_csv_path_skips_output_prompt(self) -> None:
+-        answers = ["list.csv", "n", "n", "y", "n", "fr", "30", "none", ""]
++        answers = ["list.csv", "n", "n", "y", "n", "fr", "30", "", "none", ""]
+ ...
+         self.assertEqual(args.sleep, 30)
+-        self.assertEqual(fake_input.call_count, 9)
++        self.assertIsNone(args.rows)
++        self.assertEqual(fake_input.call_count, 10)
++
++    def test_csv_path_asks_first_row_and_row_count(self) -> None:
++        answers = ["list.csv", "n", "n", "y", "n", "fr", "30", "5", "8", "none", ""]
++        fake_input = mock.MagicMock(side_effect=answers)
++        start_args = make_args(None, ["video"])
++        with mock.patch("builtins.input", fake_input):
++            args = download.prompt_options(start_args)
++        self.assertEqual(args.rows, [5, 8])
++        self.assertEqual(fake_input.call_count, 11)
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "f51358a"))][VIDEO_DOWNLOAD f51358a]] :: CsvRowRange Increment 4
+
+** DONE TEST_3 read_csv_urls()  :: 1
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_download.py][VIDEO_DOWNLOAD/tests/test_download.py]]
+#+begin_src diff
+--- a/tests/test_download.py
++++ b/tests/test_download.py
+@@ TestReadCsvUrls @@
+-    def test_reads_url_column_in_row_order(self) -> None:
++    def test_reads_url_column_in_row_order_and_skips_rows_without_url(self) -> None:
+ ...
+                 csv_file.write("videos,One,https://example.com/1\n")
++                csv_file.write("videos,Blank,\n")
++                csv_file.write("videos,Note,see below\n")
++                csv_file.write("videos\n")
+                 csv_file.write("videos,Two,https://example.com/2\n")
+#+end_src
+   - [X] body commented out and test shown failing
+   - [X] body restored and test shown passing
+   - [[elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "527ab6d"))][VIDEO_DOWNLOAD 527ab6d]] :: CsvRowRange Increment 5
