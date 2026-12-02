@@ -14,7 +14,7 @@
   :BRANCH:        CreateEventCsv_26-12-01
   :BASE_REV:      e4ea38e
   :REPO:          ~/REPOS/PROJECTS/VIDEO_DOWNLOAD
-  :STATE:         IN_PROGRESS
+  :STATE: DONE
   :HAND_EDITS:    off
   :MODE:          full
   :EPIC:          none

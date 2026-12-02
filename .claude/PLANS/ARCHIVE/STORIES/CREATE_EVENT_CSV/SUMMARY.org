@@ -1,0 +1,25 @@
+#+TITLE: CreateEventCsv Summary
+#+DATE: 26-12-02
+#+LINK: c elisp:(let ((default-directory (expand-file-name "~/REPOS/PROJECTS/VIDEO_DOWNLOAD/"))) (magit-show-commit "%s"))
+
+* INTENDED_RESULTS
+  1. =create_event_CSV_for_video.py= asks for a =VIDEOS/= folder path and rejects any other path :: [[c:25d5f24]]
+  2. Menu choice 1 or 2 prints the coming soon line and choice 3 asks for a phrase and a span :: [[c:25d5f24]]
+  3. Each =VIDEOS/<VideoTitle>/= gets =SUBTITLE/EVENTS/<phrase>.csv= with url and match ranges :: [[c:25d5f24]]
+  4. =<channel dir>/EVENTS/<phrase>.csv= has one row per =VIDEOS/<VideoTitle>/= with an srt :: [[c:25d5f24]]
+  5. The script prints "<N> matches to <phrase>" with N summed over every video :: [[c:25d5f24]]
+
+* COMMITS
+  | commit        | what                                                                          |
+  |---------------+-------------------------------------------------------------------------------|
+  | [[c:25d5f24]] | =create_event_CSV_for_video.py= and its tests and its =CMD.org= block         |
+
+* USER_TESTS [1/1]
+  #+begin_src sh :results output
+    cd ~/REPOS/PROJECTS/VIDEO_DOWNLOAD
+    venv/bin/python3 -m unittest -q tests/test_create_event_CSV_for_video.py tests/test_download.py
+  #+end_src
+
+  #+RESULTS:
+
+  - [X] =create_event_CSV_for_video= run on =@restishistorypod/VIDEOS= before USER PROTOTYPE APPROVAL
