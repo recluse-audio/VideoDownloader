@@ -5,6 +5,8 @@ import json
 import os
 import re
 
+from yt_dlp.utils import sanitize_filename
+
 from download import read_srt_cues
 
 CSV_COLUMNS = ["url", "title", "words", "match_count", "ranges"]
@@ -113,12 +115,28 @@ def find_phrase_ranges(cues: list[tuple[str, list[str]]], phrase: str, span: int
     return ranges
 
 
-def read_video_info(video_dir: str) -> tuple[str, str]:
+def read_channel_urls(videos_dir: str) -> dict[str, str]:
+    channel_dir = os.path.dirname(videos_dir)
+    channel_handle = os.path.basename(channel_dir)
+    channel_csv_path = os.path.join(channel_dir, f"{channel_handle}.csv")
+    urls_by_folder_name = {}
+    if not os.path.isfile(channel_csv_path):
+        return urls_by_folder_name
+    with open(channel_csv_path, newline="", encoding="utf-8") as csv_file:
+        reader = csv.DictReader(csv_file)
+        for row in reader:
+            folder_name = sanitize_filename(row["title"])
+            urls_by_folder_name[folder_name] = row["url"]
+    return urls_by_folder_name
+
+
+def read_video_info(video_dir: str, channel_urls: dict[str, str]) -> tuple[str, str]:
     folder_name = os.path.basename(video_dir)
     pattern = os.path.join(video_dir, "METADATA", "*.info.json")
     info_paths = glob.glob(pattern)
     if len(info_paths) == 0:
-        return "", folder_name
+        channel_url = channel_urls.get(folder_name, "")
+        return channel_url, folder_name
     with open(info_paths[0], encoding="utf-8") as info_file:
         info = json.load(info_file)
     url = info.get("webpage_url", "")
@@ -126,7 +144,7 @@ def read_video_info(video_dir: str) -> tuple[str, str]:
     return url, title
 
 
-def build_event_row(video_dir: str, phrase: str, span: int) -> dict | None:
+def build_event_row(video_dir: str, phrase: str, span: int, channel_urls: dict[str, str]) -> dict | None:
     pattern = os.path.join(video_dir, "SUBTITLE", "*.srt")
     srt_paths = glob.glob(pattern)
     if len(srt_paths) == 0:
@@ -141,7 +159,7 @@ def build_event_row(video_dir: str, phrase: str, span: int) -> dict | None:
         start_clock = format_clock(range_start)
         end_clock = format_clock(range_end)
         range_texts.append(f"{start_clock}-{end_clock}")
-    url, title = read_video_info(video_dir)
+    url, title = read_video_info(video_dir, channel_urls)
     joined_ranges = ";".join(range_texts)
     return {"url": url, "title": title, "words": phrase, "match_count": len(ranges), "ranges": joined_ranges}
 
@@ -163,6 +181,7 @@ def write_event_csv(csv_path: str, rows: list[dict]) -> None:
 
 def analyze_channel_subtitles(videos_dir: str, phrase: str, span: int) -> list[dict]:
     csv_name = name_event_csv(phrase)
+    channel_urls = read_channel_urls(videos_dir)
     rows = []
     entry_names = os.listdir(videos_dir)
     entry_names.sort()
@@ -170,7 +189,7 @@ def analyze_channel_subtitles(videos_dir: str, phrase: str, span: int) -> list[d
         video_dir = os.path.join(videos_dir, entry_name)
         if not os.path.isdir(video_dir):
             continue
-        row = build_event_row(video_dir, phrase, span)
+        row = build_event_row(video_dir, phrase, span, channel_urls)
         if row is None:
             continue
         video_csv_path = os.path.join(video_dir, "SUBTITLE", "EVENTS", csv_name)
