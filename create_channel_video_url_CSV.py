@@ -4,10 +4,12 @@ import csv
 import datetime
 import os
 import sys
+import urllib.parse
 import yt_dlp
 
 from download import prompt_yes_no
 
+DEFAULT_CHANNEL_URL = "https://www.youtube.com/@restishistorypod"
 TABS = ["videos", "shorts", "streams"]
 CSV_COLUMNS = ["tab", "title", "url", "duration", "upload_date", "availability"]
 
@@ -43,16 +45,10 @@ def prompt_date(label: str) -> str | None:
 
 
 def prompt_channel_options(args: argparse.Namespace) -> argparse.Namespace:
-    name = ""
-    while name == "":
-        name = input("Channel name: ")
-        name = name.strip()
-    args.name = name
-
-    url = ""
-    while url == "":
-        url = input("Channel URL: ")
-        url = url.strip()
+    url = input(f"Channel URL (empty for {DEFAULT_CHANNEL_URL}): ")
+    url = url.strip()
+    if url == "":
+        url = DEFAULT_CHANNEL_URL
     args.url = url
 
     tabs = []
@@ -68,12 +64,25 @@ def prompt_channel_options(args: argparse.Namespace) -> argparse.Namespace:
     return args
 
 
-def build_tab_urls(channel_url: str, tabs: list[str]) -> dict[str, str]:
+def strip_tab_suffix(channel_url: str) -> str:
     base_url = channel_url.rstrip("/")
     for tab in TABS:
         tab_suffix = "/" + tab
         if base_url.endswith(tab_suffix):
             base_url = base_url[:-len(tab_suffix)]
+    return base_url
+
+
+# last URL path segment, @handle or the UC id after /channel/
+def read_channel_label(channel_url: str) -> str:
+    base_url = strip_tab_suffix(channel_url)
+    parsed = urllib.parse.urlparse(base_url)
+    segments = parsed.path.split("/")
+    return segments[-1]
+
+
+def build_tab_urls(channel_url: str, tabs: list[str]) -> dict[str, str]:
+    base_url = strip_tab_suffix(channel_url)
     tab_urls = {}
     for tab in tabs:
         tab_urls[tab] = f"{base_url}/{tab}"
@@ -165,8 +174,9 @@ def main() -> None:
         tab_rows = build_rows(tab, kept)
         rows.extend(tab_rows)
 
-    csv_name = args.name + ".csv"
-    csv_path = os.path.join(args.output, "CHANNELS", args.name, csv_name)
+    label = read_channel_label(args.url)
+    csv_name = label + ".csv"
+    csv_path = os.path.join(args.output, "CHANNELS", label, csv_name)
     write_csv(rows, csv_path)
     row_count = len(rows)
     print(f"Wrote {row_count} rows to {csv_path}")

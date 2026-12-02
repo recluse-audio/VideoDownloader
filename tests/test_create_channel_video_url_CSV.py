@@ -58,16 +58,32 @@ class TestPromptDate(unittest.TestCase):
 
 class TestPromptChannelOptions(unittest.TestCase):
     def test_answers_fill_every_option(self) -> None:
-        answers = ["MyChannel", "https://www.youtube.com/@my", "y", "n", "y", "10", "20240101", "20241231"]
+        answers = ["https://www.youtube.com/@my", "y", "n", "y", "10", "20240101", "20241231"]
         args = argparse.Namespace(output="OUTPUT")
         with mock.patch("builtins.input", side_effect=answers):
             result = create_channel_video_url_CSV.prompt_channel_options(args)
-        self.assertEqual(result.name, "MyChannel")
         self.assertEqual(result.url, "https://www.youtube.com/@my")
         self.assertEqual(result.tabs, ["videos", "streams"])
         self.assertEqual(result.max_count, 10)
         self.assertEqual(result.after, "20240101")
         self.assertEqual(result.before, "20241231")
+
+    def test_empty_url_uses_default_channel(self) -> None:
+        answers = ["", "y", "y", "y", "", "", ""]
+        args = argparse.Namespace(output="OUTPUT")
+        with mock.patch("builtins.input", side_effect=answers):
+            result = create_channel_video_url_CSV.prompt_channel_options(args)
+        self.assertEqual(result.url, create_channel_video_url_CSV.DEFAULT_CHANNEL_URL)
+
+
+class TestReadChannelLabel(unittest.TestCase):
+    def test_handle_url_with_tab_gives_handle(self) -> None:
+        label = create_channel_video_url_CSV.read_channel_label("https://www.youtube.com/@my/videos/")
+        self.assertEqual(label, "@my")
+
+    def test_channel_id_url_gives_id(self) -> None:
+        label = create_channel_video_url_CSV.read_channel_label("https://www.youtube.com/channel/UCabc123")
+        self.assertEqual(label, "UCabc123")
 
 
 class TestBuildTabUrls(unittest.TestCase):
@@ -180,7 +196,6 @@ class TestWriteCsv(unittest.TestCase):
 def make_main_args(tabs: list[str]) -> argparse.Namespace:
     return argparse.Namespace(
         output="OUT",
-        name="My",
         url="https://www.youtube.com/@my",
         tabs=tabs,
         max_count=None,
@@ -201,12 +216,12 @@ class TestMain(unittest.TestCase):
             create_channel_video_url_CSV.main()
         return fake_write_csv
 
-    def test_writes_csv_under_channels_name(self) -> None:
+    def test_writes_csv_under_channel_handle(self) -> None:
         entry = {"title": "Title", "url": "https://www.youtube.com/watch?v=a"}
         fake_write_csv = self.run_main(["videos", "shorts"], [[entry], [entry]])
         rows = fake_write_csv.call_args.args[0]
         csv_path = fake_write_csv.call_args.args[1]
-        expected_path = os.path.join("OUT", "CHANNELS", "My", "My.csv")
+        expected_path = os.path.join("OUT", "CHANNELS", "@my", "@my.csv")
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["tab"], "videos")
         self.assertEqual(rows[1]["tab"], "shorts")

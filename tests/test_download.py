@@ -50,6 +50,13 @@ class TestDownload(unittest.TestCase):
         result, ydl_opts = run_download("video", "best", "en", info)
         self.assertEqual(result, "OUT/VIDEO/clip.mp4")
 
+    def test_metadata_kind_writes_info_json_only(self) -> None:
+        result, ydl_opts = run_download("metadata", "best", "en", {})
+        self.assertTrue(ydl_opts["writeinfojson"])
+        self.assertTrue(ydl_opts["skip_download"])
+        self.assertEqual(ydl_opts["outtmpl"], "OUT/METADATA/%(title)s.%(ext)s")
+        self.assertIsNone(result)
+
 
 def make_args(url: str | None, kinds: list[str]) -> argparse.Namespace:
     args = argparse.Namespace()
@@ -123,26 +130,36 @@ class TestPromptYesNo(unittest.TestCase):
 
 class TestPromptOptions(unittest.TestCase):
     def test_answers_fill_every_option(self) -> None:
-        answers = ["URL", "y", "y", "y", "720p", "fr", "OUT", "firefox", "00:01-00:02"]
+        answers = ["URL", "y", "y", "y", "y", "720p", "fr", "OUT", "firefox", "00:01-00:02"]
         fake_input = mock.MagicMock(side_effect=answers)
         start_args = make_args(None, ["video"])
         with mock.patch("builtins.input", fake_input):
             args = download.prompt_options(start_args)
         self.assertEqual(args.url, "URL")
-        self.assertEqual(args.kinds, ["video", "audio", "subtitle"])
+        self.assertEqual(args.kinds, ["video", "audio", "subtitle", "metadata"])
         self.assertEqual(args.quality, "720p")
         self.assertEqual(args.lang, "fr")
         self.assertEqual(args.output, "OUT")
         self.assertEqual(args.browser, "firefox")
         self.assertEqual(args.time, "00:01-00:02")
 
-    def test_three_no_answers_skip_other_prompts(self) -> None:
-        fake_input = mock.MagicMock(side_effect=["URL", "n", "n", "n"])
+    def test_four_no_answers_skip_other_prompts(self) -> None:
+        fake_input = mock.MagicMock(side_effect=["URL", "n", "n", "n", "n"])
         start_args = make_args(None, ["video"])
         with mock.patch("builtins.input", fake_input):
             args = download.prompt_options(start_args)
         self.assertEqual(args.kinds, [])
-        self.assertEqual(fake_input.call_count, 4)
+        self.assertEqual(fake_input.call_count, 5)
+
+    def test_csv_path_skips_output_prompt(self) -> None:
+        answers = ["list.csv", "n", "n", "y", "n", "fr", "none", ""]
+        fake_input = mock.MagicMock(side_effect=answers)
+        start_args = make_args(None, ["video"])
+        with mock.patch("builtins.input", fake_input):
+            args = download.prompt_options(start_args)
+        self.assertEqual(args.output, ".")
+        self.assertEqual(args.lang, "fr")
+        self.assertEqual(fake_input.call_count, 8)
 
 
 class TestMain(unittest.TestCase):
@@ -185,15 +202,29 @@ class TestMain(unittest.TestCase):
         parsed_args = make_args("URL", ["video", "audio"])
         fakes = self.run_main(parsed_args, parsed_args)
         fakes["download"].assert_called_once_with("URL", ".", "video", "best", None, None, "en")
-        fakes["extract_audio"].assert_called_once_with("OUT/VIDEO/clip.mp4", ".")
+        fakes["extract_audio"].assert_called_once_with("OUT/VIDEO/clip.mp4")
+
+    def test_csv_path_downloads_each_url_into_title_dir(self) -> None:
+        parsed_args = make_args("LIST/list.csv", ["subtitle"])
+        fake_read = mock.MagicMock(return_value=["URL1", "URL2"])
+        with mock.patch.object(download, "read_csv_urls", fake_read):
+            fakes = self.run_main(parsed_args, parsed_args)
+        fake_read.assert_called_once_with("LIST/list.csv")
+        title_dir = os.path.join("LIST", "VIDEOS", "%(title)s")
+        expected_calls = [
+            mock.call("URL1", title_dir, "subtitle", "best", None, None, "en"),
+            mock.call("URL2", title_dir, "subtitle", "best", None, None, "en"),
+        ]
+        self.assertEqual(fakes["download"].call_args_list, expected_calls)
 
 
 class TestExtractAudio(unittest.TestCase):
     def test_writes_mp3_in_audio_dir(self) -> None:
         fake_run = mock.MagicMock()
         with tempfile.TemporaryDirectory() as output_dir:
+            video_path = os.path.join(output_dir, "VIDEO", "clip.mp4")
             with mock.patch.object(download.subprocess, "run", fake_run):
-                download.extract_audio("OUT/VIDEO/clip.mp4", output_dir)
+                download.extract_audio(video_path)
             audio_dir = os.path.join(output_dir, "AUDIO")
             audio_dir_exists = os.path.isdir(audio_dir)
             expected_path = os.path.join(audio_dir, "clip.mp3")
@@ -203,6 +234,31 @@ class TestExtractAudio(unittest.TestCase):
         self.assertIn("-vn", command)
         self.assertEqual(command[-1], expected_path)
         self.assertTrue(fake_run.call_args.kwargs["check"])
+
+
+class TestReadCsvUrls(unittest.TestCase):
+    def test_reads_url_column_in_row_order(self) -> None:
+        with tempfile.TemporaryDirectory() as csv_dir:
+            csv_path = os.path.join(csv_dir, "list.csv")
+            with open(csv_path, "w", encoding="utf-8") as csv_file:
+                csv_file.write("tab,title,url\n")
+                csv_file.write("videos,One,https://example.com/1\n")
+                csv_file.write("videos,Two,https://example.com/2\n")
+            urls = download.read_csv_urls(csv_path)
+        self.assertEqual(urls, ["https://example.com/1", "https://example.com/2"])
+
+
+class TestSaveBrowserCookies(unittest.TestCase):
+    def test_extracts_once_and_saves_to_temp_file(self) -> None:
+        fake_jar = mock.MagicMock()
+        fake_extract = mock.MagicMock(return_value=fake_jar)
+        with mock.patch.object(download.yt_dlp.cookies, "extract_cookies_from_browser", fake_extract):
+            cookie_file = download.save_browser_cookies("firefox")
+        file_exists = os.path.isfile(cookie_file)
+        os.remove(cookie_file)
+        fake_extract.assert_called_once_with("firefox")
+        fake_jar.save.assert_called_once_with(cookie_file)
+        self.assertTrue(file_exists)
 
 
 if __name__ == "__main__":

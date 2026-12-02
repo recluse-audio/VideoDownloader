@@ -6,9 +6,10 @@
 
 - Each block runs from the repo root
 - Run Create venv once before every other block
-- Each download block asks for the URL at its prompt
-- Files land in OUTPUT/VIDEO/ and OUTPUT/AUDIO/ and OUTPUT/SUBTITLE/
-- Channel spreadsheets land in OUTPUT/CHANNELS/<CHANNEL_NAME>/
+- Each download block asks for a URL or a CSV path at its prompt
+- Files land in OUTPUT/VIDEO/ and OUTPUT/AUDIO/ and OUTPUT/SUBTITLE/ and OUTPUT/METADATA/
+- A CSV path downloads each URL into <CSV dir>/VIDEOS/<VideoTitle>/
+- Channel spreadsheets land in OUTPUT/CHANNELS/<CHANNEL_HANDLE>/
 
 * Create venv
 #+DESC: python3 -m venv venv then venv/bin/pip install -r requirements.txt
@@ -24,8 +25,8 @@ venv/bin/pip install -r requirements.txt
 
 * Download with options
 #+DESC: venv/bin/python3 download.py with no URL argument and -o OUTPUT
-#+PLAIN: Asks for the URL and each option then saves the file.
-#+OUTPUT: OUTPUT/VIDEO/ or OUTPUT/AUDIO/ or OUTPUT/SUBTITLE/ by the chosen kind
+#+PLAIN: Asks for a URL or a CSV of URLs and each option then saves the files.
+#+OUTPUT: OUTPUT/<KIND>/ for a URL or OUTPUT/CHANNELS/<CHANNEL_HANDLE>/VIDEOS/<VideoTitle>/<KIND>/ for a CSV
 #+NEXT: open the file in the folder for the chosen kind
 #+NAME: download_with_options
 #+KIND: manual
@@ -36,7 +37,7 @@ venv/bin/python3 download.py -o OUTPUT
 * Create channel CSV
 #+DESC: venv/bin/python3 create_channel_video_url_CSV.py with -o OUTPUT and yt_dlp extract_flat per channel tab
 #+PLAIN: Asks for a channel and its options then saves a spreadsheet of its videos.
-#+OUTPUT: OUTPUT/CHANNELS/<CHANNEL_NAME>/<CHANNEL_NAME>.csv
+#+OUTPUT: OUTPUT/CHANNELS/<CHANNEL_HANDLE>/<CHANNEL_HANDLE>.csv
 #+NEXT: open the CSV in a spreadsheet program
 #+NAME: create_channel_video_url_CSV
 #+KIND: manual

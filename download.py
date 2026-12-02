@@ -2,13 +2,15 @@
 """Download YouTube videos using yt-dlp."""
 
 import argparse
+import csv
 import glob
 import os
 import subprocess
 import sys
+import tempfile
 import yt_dlp
 
-KINDS = ["video", "audio", "subtitle"]
+KINDS = ["video", "audio", "subtitle", "metadata"]
 QUALITIES = ["best", "1080p", "720p", "480p"]
 BROWSERS = ["chrome", "edge", "firefox", "brave", "opera", "chromium"]
 
@@ -27,7 +29,7 @@ def _find_ffmpeg() -> str | None:
     return None
 
 
-def download(url: str, output_dir: str, kind: str, quality: str, browser: str | None, time_range: str | None,
+def download(url: str, output_dir: str, kind: str, quality: str, cookie_file: str | None, time_range: str | None,
              lang: str) -> str | None:
     quality_formats = {
         "best": "bestvideo+bestaudio/best",
@@ -40,6 +42,8 @@ def download(url: str, output_dir: str, kind: str, quality: str, browser: str | 
         kind_dir = "SUBTITLE"
     elif kind == "audio":
         kind_dir = "AUDIO"
+    elif kind == "metadata":
+        kind_dir = "METADATA"
     else:
         kind_dir = "VIDEO"
 
@@ -60,8 +64,8 @@ def download(url: str, output_dir: str, kind: str, quality: str, browser: str | 
     if ffmpeg_dir:
         ydl_opts["ffmpeg_location"] = ffmpeg_dir
 
-    if browser:
-        ydl_opts["cookiesfrombrowser"] = (browser,)
+    if cookie_file:
+        ydl_opts["cookiefile"] = cookie_file
 
     if time_range:
         start_str, end_str = time_range.split("-", 1)
@@ -95,6 +99,10 @@ def download(url: str, output_dir: str, kind: str, quality: str, browser: str | 
             }
         ]
 
+    if kind == "metadata":
+        ydl_opts["skip_download"] = True
+        ydl_opts["writeinfojson"] = True
+
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
 
@@ -104,8 +112,10 @@ def download(url: str, output_dir: str, kind: str, quality: str, browser: str | 
     return downloads[0]["filepath"]
 
 
-def extract_audio(video_path: str, output_dir: str) -> None:
-    audio_dir = os.path.join(output_dir, "AUDIO")
+def extract_audio(video_path: str) -> None:
+    kind_dir = os.path.dirname(video_path)
+    title_dir = os.path.dirname(kind_dir)
+    audio_dir = os.path.join(title_dir, "AUDIO")
     os.makedirs(audio_dir, exist_ok=True)
     video_name = os.path.basename(video_path)
     stem, _ = os.path.splitext(video_name)
@@ -121,9 +131,28 @@ def extract_audio(video_path: str, output_dir: str) -> None:
     subprocess.run(command, check=True)
 
 
+def save_browser_cookies(browser: str) -> str:
+    cookie_jar = yt_dlp.cookies.extract_cookies_from_browser(browser)
+    file_descriptor, cookie_file = tempfile.mkstemp(suffix=".txt")
+    os.close(file_descriptor)
+    cookie_jar.save(cookie_file)
+    return cookie_file
+
+
+def read_csv_urls(csv_path: str) -> list[str]:
+    urls = []
+    with open(csv_path, newline="", encoding="utf-8") as csv_file:
+        reader = csv.DictReader(csv_file)
+        for row in reader:
+            urls.append(row["url"])
+    return urls
+
+
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Download a YouTube video.")
-    parser.add_argument("url", nargs="?", default=None, help="YouTube video URL (omit it to answer prompts)")
+    parser.add_argument(
+        "url", nargs="?", default=None, help="YouTube video URL or CSV path with a url column (omit it to answer prompts)"
+    )
     parser.add_argument(
         "-o", "--output", default=".", metavar="DIR", help="Output directory (default: current directory)"
     )
@@ -134,7 +163,7 @@ def parse_arguments() -> argparse.Namespace:
         nargs="+",
         choices=KINDS,
         default=["video"],
-        help="One or more of: video as mp4, audio as mp3, subtitle as srt (default: video)",
+        help="One or more of: video as mp4, audio as mp3, subtitle as srt, metadata as json (default: video)",
     )
     parser.add_argument(
         "-q",
@@ -201,7 +230,7 @@ def prompt_yes_no(question: str, default: bool) -> bool:
 def prompt_options(args: argparse.Namespace) -> argparse.Namespace:
     url = ""
     while url == "":
-        url = input("URL: ")
+        url = input("URL or CSV path: ")
         url = url.strip()
     args.url = url
 
@@ -212,6 +241,8 @@ def prompt_options(args: argparse.Namespace) -> argparse.Namespace:
         kinds.append("audio")
     if prompt_yes_no("Download Subtitles?", True):
         kinds.append("subtitle")
+    if prompt_yes_no("Download Metadata?", True):
+        kinds.append("metadata")
     args.kinds = kinds
     if len(args.kinds) == 0:
         return args
@@ -225,10 +256,11 @@ def prompt_options(args: argparse.Namespace) -> argparse.Namespace:
         if lang != "":
             args.lang = lang
 
-    output = input(f"Output directory ({args.output}): ")
-    output = output.strip()
-    if output != "":
-        args.output = output
+    if not args.url.lower().endswith(".csv"):
+        output = input(f"Output directory ({args.output}): ")
+        output = output.strip()
+        if output != "":
+            args.output = output
 
     browser_choices = ["none"] + BROWSERS
     browser_default = "none"
@@ -257,20 +289,41 @@ def main() -> None:
         print("Nothing chosen to download.")
         return
 
+    if args.url.lower().endswith(".csv"):
+        csv_path = os.path.expanduser(args.url)
+        csv_dir = os.path.dirname(csv_path)
+        output_dir = os.path.join(csv_dir, "VIDEOS", "%(title)s")
+        urls = read_csv_urls(csv_path)
+    else:
+        output_dir = args.output
+        urls = [args.url]
+
     audio_from_video = "video" in args.kinds and "audio" in args.kinds
 
-    try:
-        for kind in args.kinds:
-            if kind == "audio" and audio_from_video:
-                continue
-            downloaded_path = download(args.url, args.output, kind, args.quality, args.browser, args.time, args.lang)
-            if kind == "video" and audio_from_video:
-                extract_audio(downloaded_path, args.output)
-    except yt_dlp.utils.DownloadError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        sys.exit(1)
-    except subprocess.CalledProcessError as e:
-        print(f"Error: ffmpeg exited with code {e.returncode}", file=sys.stderr)
+    cookie_file = None
+    if args.browser is not None:
+        cookie_file = save_browser_cookies(args.browser)
+
+    failed_count = 0
+    for url in urls:
+        try:
+            for kind in args.kinds:
+                if kind == "audio" and audio_from_video:
+                    continue
+                downloaded_path = download(url, output_dir, kind, args.quality, cookie_file, args.time, args.lang)
+                if kind == "video" and audio_from_video:
+                    extract_audio(downloaded_path)
+        except yt_dlp.utils.DownloadError as e:
+            print(f"Error: {url}: {e}", file=sys.stderr)
+            failed_count += 1
+        except subprocess.CalledProcessError as e:
+            print(f"Error: {url}: ffmpeg exited with code {e.returncode}", file=sys.stderr)
+            failed_count += 1
+
+    if cookie_file is not None:
+        os.remove(cookie_file)
+
+    if failed_count > 0:
         sys.exit(1)
 
 
