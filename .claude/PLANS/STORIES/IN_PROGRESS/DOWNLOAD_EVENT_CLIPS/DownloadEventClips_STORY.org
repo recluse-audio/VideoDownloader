@@ -1,0 +1,395 @@
+#+TITLE: DownloadEventClips
+#+DATE: 26-12-02
+#+STARTUP: overview logdone
+#+TODO: TODO(t) ACTIVE(a) REVIEW(r) | DONE(d) DROPPED(x)
+
+- [ ] USER PLAN APPROVAL
+- [ ] USER PROTOTYPE APPROVAL
+- [ ] USER MERGE APPROVAL
+
+* META
+  :PROPERTIES:
+  :STORY_NAME:    DownloadEventClips
+  :STORY_DIR:     DOWNLOAD_EVENT_CLIPS
+  :BRANCH:        DownloadEventClips_26-12-02
+  :BASE_REV:      82c6d6a
+  :REPO:          ~/REPOS/PROJECTS/VIDEO_DOWNLOAD
+  :STATE:         IN_PROGRESS
+  :HAND_EDITS:    off
+  :MODE:          full
+  :EPIC:          none
+  :EPIC_RESULTS:
+  :END:
+
+* INTENDED_RESULTS
+  1. download() downloads many time ranges of one URL in one call
+  2. download_event_clips.py reads the url and ranges columns of each event CSV row
+  3. Clips land in VIDEOS/<title>/EVENTS/<event_name>/CLIPS/
+  4. Each clip file name includes its range start
+  5. download_event_clips.py downloads event clips for CSV rows START LENGTH only
+
+* DESIGN
+
+* CHANGES
+** download  [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/download.py][VIDEO_DOWNLOAD/download.py]]  :: 1 3 4
+#+begin_src diff
+--- a/download.py
++++ b/download.py
+@@ download @@
+-def download(url: str, output_dir: str, kind: str, quality: str, cookie_file: str | None, time_range: str | None,
++def download(url: str, output_dir: str, kind: str, quality: str, cookie_file: str | None, time_ranges: list[str],
+              lang: str) -> str | None:
+...
+     else:
+         kind_dir = "VIDEO"
+
++    file_name = "%(title)s.%(ext)s"
++    if len(time_ranges) > 0 and kind == "video":
++        kind_dir = "CLIPS"
++        file_name = "%(title)s %(section_start)s.%(ext)s"
++
+...
+     ydl_opts = {
+         "format": format_selector,
+-        "outtmpl": f"{output_dir}/{kind_dir}/%(title)s.%(ext)s",
++        "outtmpl": f"{output_dir}/{kind_dir}/{file_name}",
+...
+-    if time_range:
+-        start_str, end_str = time_range.split("-", 1)
++    if len(time_ranges) > 0:
+         def _to_seconds(t: str) -> float:
+             parts = list(map(float, t.split(":")))
+             return sum(p * 60 ** (len(parts) - 1 - i) for i, p in enumerate(parts))
++        range_pairs = []
++        for time_range in time_ranges:
++            start_str, end_str = time_range.split("-", 1)
++            start_seconds = _to_seconds(start_str)
++            end_seconds = _to_seconds(end_str)
++            range_pairs.append((start_seconds, end_seconds))
+         ydl_opts["download_ranges"] = yt_dlp.utils.download_range_func(
+-            None, [(_to_seconds(start_str), _to_seconds(end_str))]
++            None, range_pairs
+         )
+@@ main @@
+ def main() -> None:
+...
+     audio_from_video = "video" in args.kinds and "audio" in args.kinds
+
++    time_ranges = []
++    if args.time is not None:
++        time_ranges.append(args.time)
++
+...
+-                downloaded_path = download(url, output_dir, kind, args.quality, cookie_file, args.time, args.lang)
++                downloaded_path = download(url, output_dir, kind, args.quality, cookie_file, time_ranges, args.lang)
+#+end_src
+
+** download_event_clips  [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/download_event_clips.py][VIDEO_DOWNLOAD/download_event_clips.py]]  :: 2 3 5
+#+begin_src diff
+--- /dev/null
++++ b/download_event_clips.py
+@@ download_event_clips @@
++#!/usr/bin/env python3
++import csv
++import os
++import sys
++import time
++
++import yt_dlp
++
++from download import BROWSERS
++from download import download
++from download import prompt_choice
++from download import prompt_csv_rows
++from download import prompt_sleep_seconds
++from download import save_browser_cookies
++from download import select_csv_rows
++
++DEFAULT_SLEEP_SECONDS = 10
++
++
++def prompt_event_csv() -> str:
++    while True:
++        answer = input("Event CSV path: ")
++        answer = answer.strip()
++        csv_path = os.path.expanduser(answer)
++        absolute_path = os.path.abspath(csv_path)
++        csv_dir = os.path.dirname(absolute_path)
++        dir_name = os.path.basename(csv_dir)
++        if dir_name == "EVENTS" and os.path.isfile(absolute_path):
++            return absolute_path
++        print("Enter the path of a CSV inside a channel EVENTS folder")
++
++
++def read_event_rows(csv_path: str) -> list[dict]:
++    rows = []
++    with open(csv_path, newline="", encoding="utf-8") as csv_file:
++        reader = csv.DictReader(csv_file)
++        for row in reader:
++            url = row["url"].strip()
++            if not url.startswith("http"):
++                continue
++            ranges_text = row["ranges"].strip()
++            if ranges_text == "":
++                continue
++            time_ranges = ranges_text.split(";")
++            rows.append({"url": url, "title": row["title"], "time_ranges": time_ranges})
++    return rows
++
++
++def build_clips_dir(csv_path: str) -> str:
++    events_dir = os.path.dirname(csv_path)
++    channel_dir = os.path.dirname(events_dir)
++    csv_name = os.path.basename(csv_path)
++    event_name, extension = os.path.splitext(csv_name)
++    return os.path.join(channel_dir, "VIDEOS", "%(title)s", "EVENTS", event_name)
++
++
++def main() -> None:
++    csv_path = prompt_event_csv()
++    rows = read_event_rows(csv_path)
++    selected_rows = prompt_csv_rows()
++    if selected_rows is not None:
++        rows = select_csv_rows(rows, selected_rows[0], selected_rows[1])
++    browser_choices = ["none"] + BROWSERS
++    browser = prompt_choice("Cookies from browser", browser_choices, "none")
++    sleep_seconds = prompt_sleep_seconds(DEFAULT_SLEEP_SECONDS)
++    cookie_file = None
++    if browser != "none":
++        cookie_file = save_browser_cookies(browser)
++    clips_dir = build_clips_dir(csv_path)
++    failed_count = 0
++    for index, row in enumerate(rows):
++        if index > 0:
++            time.sleep(sleep_seconds)
++        try:
++            download(row["url"], clips_dir, "video", "best", cookie_file, row["time_ranges"], "en")
++        except yt_dlp.utils.DownloadError as error:
++            print(f"Error: {row['url']}: {error}", file=sys.stderr)
++            failed_count += 1
++    if cookie_file is not None:
++        os.remove(cookie_file)
++    downloaded_count = len(rows) - failed_count
++    print(f"Downloaded clips for {downloaded_count} of {len(rows)} videos")
++    if failed_count > 0:
++        sys.exit(1)
++
++
++if __name__ == "__main__":
++    main()
+#+end_src
+
+** CMD.org  [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/CMD.org][VIDEO_DOWNLOAD/CMD.org]]  :: 2
+#+begin_src diff
+--- a/CMD.org
++++ b/CMD.org
+@@ Create event CSV for video @@
+ venv/bin/python3 create_event_CSV_for_video.py
+ #+END_SRC
+
++* Download event clips
++#+DESC: venv/bin/python3 download_event_clips.py with a channel EVENTS CSV path and a row range
++#+PLAIN: Asks for an event CSV and its rows then saves each caption match as a clip.
++#+OUTPUT: OUTPUT/CHANNELS/<CHANNEL_HANDLE>/VIDEOS/<VideoTitle>/EVENTS/<event>/CLIPS/
++#+NEXT: open a clip in the CLIPS folder
++#+NAME: download_event_clips
++#+KIND: manual
++#+BEGIN_SRC sh :session cmd :results silent
++venv/bin/python3 download_event_clips.py
++#+END_SRC
++
+ * Update yt_dlp library
+#+end_src
+
+* SCOPE
+  - read :: download.py create_event_CSV_for_video.py CMD.org tests/
+  - forbidden :: create_channel_video_url_CSV.py OUTPUT/
+
+* PROTOTYPE
+** TODO PROTO_1 end to end [0/3]
+   - [ ] download
+   - [ ] download_event_clips
+   - [ ] CMD.org
+
+* TESTS [0/6]
+** TODO TEST_1 download()  :: 1 3 4
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_download.py][VIDEO_DOWNLOAD/tests/test_download.py]]
+#+begin_src diff
+--- a/tests/test_download.py
++++ b/tests/test_download.py
+@@ run_download @@
+ def run_download(kind: str, quality: str, lang: str, info: dict) -> tuple[str | None, dict]:
+     fake_class = make_fake_youtube_dl(info)
+     with mock.patch.object(download.yt_dlp, "YoutubeDL", fake_class):
+-        result = download.download("https://example.com/v", "OUT", kind, quality, None, None, lang)
++        result = download.download("https://example.com/v", "OUT", kind, quality, None, [], lang)
+@@ TestDownload @@
++    def test_time_ranges_write_each_clip_to_clips_dir(self) -> None:
++        fake_class = make_fake_youtube_dl({})
++        fake_range_func = mock.MagicMock()
++        time_ranges = ["00:01:00-00:01:05", "00:02:00-00:02:10"]
++        with mock.patch.object(download.yt_dlp, "YoutubeDL", fake_class), \
++                mock.patch.object(download.yt_dlp.utils, "download_range_func", fake_range_func):
++            download.download("https://example.com/v", "OUT", "video", "best", None, time_ranges, "en")
++        ydl_opts = fake_class.call_args.args[0]
++        self.assertEqual(ydl_opts["outtmpl"], "OUT/CLIPS/%(title)s %(section_start)s.%(ext)s")
++        fake_range_func.assert_called_once_with(None, [(60.0, 65.0), (120.0, 130.0)])
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_2 main() in download.py  :: 1
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_download.py][VIDEO_DOWNLOAD/tests/test_download.py]]
+#+begin_src diff
+--- a/tests/test_download.py
++++ b/tests/test_download.py
+@@ TestMain @@
+     def test_missing_url_calls_prompt_options(self) -> None:
+...
+-        fakes["download"].assert_called_once_with("URL", ".", "video", "best", None, None, "en")
++        fakes["download"].assert_called_once_with("URL", ".", "video", "best", None, [], "en")
+
++    def test_time_passes_one_item_range_list(self) -> None:
++        parsed_args = make_args("URL", ["video"])
++        parsed_args.time = "00:01-00:02"
++        fakes = self.run_main(parsed_args, parsed_args)
++        fakes["download"].assert_called_once_with("URL", ".", "video", "best", None, ["00:01-00:02"], "en")
++
+     def test_video_and_audio_download_once_then_extract(self) -> None:
+...
+-        fakes["download"].assert_called_once_with("URL", ".", "video", "best", None, None, "en")
++        fakes["download"].assert_called_once_with("URL", ".", "video", "best", None, [], "en")
+     def test_csv_path_downloads_each_url_into_title_dir(self) -> None:
+...
+-            mock.call("URL1", title_dir, "subtitle", "best", None, None, "en"),
+-            mock.call("URL2", title_dir, "subtitle", "best", None, None, "en"),
++            mock.call("URL1", title_dir, "subtitle", "best", None, [], "en"),
++            mock.call("URL2", title_dir, "subtitle", "best", None, [], "en"),
+     def test_csv_rows_download_selected_urls(self) -> None:
+...
+-        fakes["download"].assert_called_once_with("URL2", title_dir, "subtitle", "best", None, None, "en")
++        fakes["download"].assert_called_once_with("URL2", title_dir, "subtitle", "best", None, [], "en")
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_3 prompt_event_csv()  :: 2
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_download_event_clips.py][VIDEO_DOWNLOAD/tests/test_download_event_clips.py]]
+#+begin_src diff
+--- /dev/null
++++ b/tests/test_download_event_clips.py
+@@ test_download_event_clips @@
++import os
++import tempfile
++import unittest
++from unittest import mock
++
++import download_event_clips
++
++EVENT_CSV_TEXT = (
++    "url,title,words,match_count,ranges\n"
++    ",No Url,kind of,1,00:00:01-00:00:05\n"
++    "https://example.com/a,Video A,kind of,2,00:01:00-00:01:05;00:02:00-00:02:10\n"
++    "https://example.com/b,Video B,kind of,0,\n"
++)
++
++
++def write_event_csv(events_dir: str) -> str:
++    os.makedirs(events_dir)
++    csv_path = os.path.join(events_dir, "kind_of.csv")
++    with open(csv_path, "w", encoding="utf-8") as csv_file:
++        csv_file.write(EVENT_CSV_TEXT)
++    return csv_path
++
++
++class TestPromptEventCsv(unittest.TestCase):
++    def test_asks_again_until_csv_in_events_dir(self) -> None:
++        with tempfile.TemporaryDirectory() as channel_dir:
++            events_dir = os.path.join(channel_dir, "EVENTS")
++            csv_path = write_event_csv(events_dir)
++            wrong_path = os.path.join(channel_dir, "missing.csv")
++            fake_input = mock.MagicMock(side_effect=[wrong_path, csv_path])
++            with mock.patch("builtins.input", fake_input), mock.patch("builtins.print"):
++                answer = download_event_clips.prompt_event_csv()
++        self.assertEqual(answer, csv_path)
++        self.assertEqual(fake_input.call_count, 2)
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_4 read_event_rows()  :: 2
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_download_event_clips.py][VIDEO_DOWNLOAD/tests/test_download_event_clips.py]]
+#+begin_src diff
+--- a/tests/test_download_event_clips.py
++++ b/tests/test_download_event_clips.py
+@@ TestReadEventRows @@
++class TestReadEventRows(unittest.TestCase):
++    def test_reads_rows_with_url_and_ranges(self) -> None:
++        with tempfile.TemporaryDirectory() as channel_dir:
++            events_dir = os.path.join(channel_dir, "EVENTS")
++            csv_path = write_event_csv(events_dir)
++            rows = download_event_clips.read_event_rows(csv_path)
++        expected_rows = [
++            {
++                "url": "https://example.com/a",
++                "title": "Video A",
++                "time_ranges": ["00:01:00-00:01:05", "00:02:00-00:02:10"],
++            },
++        ]
++        self.assertEqual(rows, expected_rows)
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_5 build_clips_dir()  :: 3
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_download_event_clips.py][VIDEO_DOWNLOAD/tests/test_download_event_clips.py]]
+#+begin_src diff
+--- a/tests/test_download_event_clips.py
++++ b/tests/test_download_event_clips.py
+@@ TestBuildClipsDir @@
++class TestBuildClipsDir(unittest.TestCase):
++    def test_names_title_events_dir_from_csv_name(self) -> None:
++        csv_path = os.path.join("CHANNEL", "EVENTS", "kind_of.csv")
++        clips_dir = download_event_clips.build_clips_dir(csv_path)
++        expected_dir = os.path.join("CHANNEL", "VIDEOS", "%(title)s", "EVENTS", "kind_of")
++        self.assertEqual(clips_dir, expected_dir)
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
+
+** TODO TEST_6 main() in download_event_clips.py  :: 2 5
+   - test file :: [[file:~/REPOS/PROJECTS/VIDEO_DOWNLOAD/tests/test_download_event_clips.py][VIDEO_DOWNLOAD/tests/test_download_event_clips.py]]
+#+begin_src diff
+--- a/tests/test_download_event_clips.py
++++ b/tests/test_download_event_clips.py
+@@ TestMain @@
++class TestMain(unittest.TestCase):
++    def test_downloads_ranges_of_selected_rows(self) -> None:
++        csv_path = os.path.join("CHANNEL", "EVENTS", "kind_of.csv")
++        rows = [
++            {"url": "URL1", "title": "One", "time_ranges": ["00:00:01-00:00:02"]},
++            {"url": "URL2", "title": "Two", "time_ranges": ["00:00:03-00:00:04", "00:00:05-00:00:06"]},
++            {"url": "URL3", "title": "Three", "time_ranges": ["00:00:07-00:00:08"]},
++        ]
++        fakes = {
++            "prompt_event_csv": mock.MagicMock(return_value=csv_path),
++            "read_event_rows": mock.MagicMock(return_value=rows),
++            "prompt_csv_rows": mock.MagicMock(return_value=[2, 2]),
++            "prompt_choice": mock.MagicMock(return_value="none"),
++            "prompt_sleep_seconds": mock.MagicMock(return_value=3),
++            "download": mock.MagicMock(return_value=None),
++        }
++        fake_sleep = mock.MagicMock()
++        with mock.patch.multiple(download_event_clips, **fakes), mock.patch("builtins.print"), \
++                mock.patch.object(download_event_clips.time, "sleep", fake_sleep):
++            download_event_clips.main()
++        clips_dir = os.path.join("CHANNEL", "VIDEOS", "%(title)s", "EVENTS", "kind_of")
++        expected_calls = [
++            mock.call("URL2", clips_dir, "video", "best", None, ["00:00:03-00:00:04", "00:00:05-00:00:06"], "en"),
++            mock.call("URL3", clips_dir, "video", "best", None, ["00:00:07-00:00:08"], "en"),
++        ]
++        self.assertEqual(fakes["download"].call_args_list, expected_calls)
++        fake_sleep.assert_called_once_with(3)
+#+end_src
+   - [ ] body commented out and test shown failing
+   - [ ] body restored and test shown passing
