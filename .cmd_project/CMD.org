@@ -57,6 +57,17 @@ venv/bin/python3 create_channel_video_url_CSV.py -o OUTPUT
 venv/bin/python3 create_event_CSV_for_video.py
 #+END_SRC
 
+* Download event clips
+#+DESC: venv/bin/python3 download_event_clips.py with a channel EVENTS CSV path and a row range
+#+PLAIN: Asks for an event CSV and its rows then saves each caption match as a clip.
+#+OUTPUT: OUTPUT/CHANNELS/<CHANNEL_HANDLE>/VIDEOS/<VideoTitle>/EVENTS/<event>/CLIPS/
+#+NEXT: open a clip in the CLIPS folder
+#+NAME: download_event_clips
+#+KIND: manual
+#+BEGIN_SRC sh :session cmd :results silent
+venv/bin/python3 download_event_clips.py
+#+END_SRC
+
 * Update yt_dlp library
 #+DESC: venv/bin/pip install -U for the yt-dlp package in venv/
 #+PLAIN: Updates the downloader when a site stops working.

@@ -1,0 +1,79 @@
+repo = "VIDEO_DOWNLOAD"
+
+[[command]]
+name = "create_venv"
+kind = "build"
+desc = "python3 -m venv venv then venv/bin/pip install -r requirements.txt"
+plain = "Installs the downloader and its helpers inside this project folder."
+output = "venv/"
+next = "run the Download with options block"
+before = ""
+group = ""
+run = "python3 -m venv venv\nvenv/bin/pip install -r requirements.txt"
+session = true
+repo_choice = []
+
+[[command]]
+name = "download_with_options"
+kind = "manual"
+desc = "venv/bin/python3 download.py with no URL argument and -o OUTPUT"
+plain = "Asks for a URL or a CSV of URLs and each option then saves the files."
+output = "OUTPUT/<KIND>/ for a URL or OUTPUT/CHANNELS/<CHANNEL_HANDLE>/VIDEOS/<VideoTitle>/<KIND>/ for a CSV"
+next = "open the file in the folder for the chosen kind"
+before = ""
+group = ""
+run = "venv/bin/python3 download.py -o OUTPUT"
+session = true
+repo_choice = []
+
+[[command]]
+name = "create_channel_video_url_CSV"
+kind = "manual"
+desc = "venv/bin/python3 create_channel_video_url_CSV.py with -o OUTPUT and yt_dlp extract_flat per channel tab"
+plain = "Asks for a channel and its options then saves a spreadsheet of its videos."
+output = "OUTPUT/CHANNELS/<CHANNEL_HANDLE>/<CHANNEL_HANDLE>.csv"
+next = "open the CSV in a spreadsheet program"
+before = ""
+group = ""
+run = "venv/bin/python3 create_channel_video_url_CSV.py -o OUTPUT"
+session = true
+repo_choice = []
+
+[[command]]
+name = "create_event_CSV_for_video"
+kind = "manual"
+desc = "venv/bin/python3 create_event_CSV_for_video.py with a VIDEOS folder path and a caption phrase"
+plain = "Asks for a VIDEOS folder and a phrase then saves the time ranges where the captions say it."
+output = "OUTPUT/CHANNELS/<CHANNEL_HANDLE>/EVENTS/<phrase>.csv and each VIDEOS/<VideoTitle>/SUBTITLE/EVENTS/<phrase>.csv"
+next = "open the EVENTS CSV in a spreadsheet program"
+before = ""
+group = ""
+run = "venv/bin/python3 create_event_CSV_for_video.py"
+session = true
+repo_choice = []
+
+[[command]]
+name = "download_event_clips"
+kind = "manual"
+desc = "venv/bin/python3 download_event_clips.py with a channel EVENTS CSV path and a row range"
+plain = "Asks for an event CSV and its rows then saves each caption match as a clip."
+output = "OUTPUT/CHANNELS/<CHANNEL_HANDLE>/VIDEOS/<VideoTitle>/EVENTS/<event>/CLIPS/"
+next = "open a clip in the CLIPS folder"
+before = ""
+group = ""
+run = "venv/bin/python3 download_event_clips.py"
+session = true
+repo_choice = []
+
+[[command]]
+name = "update_yt_dlp_library"
+kind = "build"
+desc = "venv/bin/pip install -U for the yt-dlp package in venv/"
+plain = "Updates the downloader when a site stops working."
+output = "venv/"
+next = "run the Download with options block again"
+before = ""
+group = ""
+run = "venv/bin/pip install -U \"yt-dlp[default]\""
+session = true
+repo_choice = []
